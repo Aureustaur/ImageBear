@@ -1,0 +1,144 @@
+//! End-to-end tests for the `photobear-cli` binary, using a PNG generated at runtime.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use editor_core::{CanvasDoc, ColorRgba8, load_image_file, save_png_file};
+
+const BIN: &str = env!("CARGO_BIN_EXE_photobear-cli");
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(label: &str) -> Self {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "photobear-cli-{label}-{}-{stamp}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&path).expect("create temp dir");
+        Self(path)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn source_image(dir: &TempDir, width: u32, height: u32) -> PathBuf {
+    let path = dir.path().join("source.png");
+    let doc = CanvasDoc::new_blank("source.png", width, height, Some(ColorRgba8::WHITE));
+    save_png_file(&doc, &path).expect("write source PNG");
+    path
+}
+
+fn run(args: &[&str]) -> Output {
+    Command::new(BIN)
+        .args(args)
+        .output()
+        .expect("run photobear-cli")
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[test]
+fn convert_writes_a_jpeg_and_reports_success() {
+    let dir = TempDir::new("convert");
+    let input = source_image(&dir, 8, 4);
+    let output = dir.path().join("out.jpg");
+
+    let result = run(&[
+        "convert",
+        input.to_str().unwrap(),
+        output.to_str().unwrap(),
+        "--quality",
+        "80",
+    ]);
+
+    assert!(result.status.success(), "stderr: {}", text(&result.stderr));
+    let bytes = fs::read(&output).expect("read JPEG output");
+    assert_eq!(&bytes[..2], &[0xFF, 0xD8], "output should be a JPEG");
+    assert_eq!(load_image_file(&output).expect("reload JPEG").width, 8);
+}
+
+#[test]
+fn convert_resizes_using_the_requested_filter() {
+    let dir = TempDir::new("resize");
+    let input = source_image(&dir, 8, 4);
+    let output = dir.path().join("resized.png");
+
+    let result = run(&[
+        "convert",
+        input.to_str().unwrap(),
+        output.to_str().unwrap(),
+        "--resize",
+        "4x2",
+        "--filter",
+        "bilinear",
+    ]);
+
+    assert!(result.status.success(), "stderr: {}", text(&result.stderr));
+    let resized = load_image_file(&output).expect("reload resized PNG");
+    assert_eq!((resized.width, resized.height), (4, 2));
+}
+
+#[test]
+fn info_reports_dimensions_and_layers() {
+    let dir = TempDir::new("info");
+    let input = source_image(&dir, 7, 3);
+
+    let result = run(&["info", input.to_str().unwrap()]);
+
+    assert!(result.status.success(), "stderr: {}", text(&result.stderr));
+    let stdout = text(&result.stdout);
+    assert!(stdout.contains("Size: 7 x 3 px"), "stdout: {stdout}");
+    assert!(stdout.contains("Layers: 1"), "stdout: {stdout}");
+}
+
+#[test]
+fn convert_rejects_an_unknown_output_extension() {
+    let dir = TempDir::new("unknown");
+    let input = source_image(&dir, 4, 4);
+    let output = dir.path().join("out.xyz");
+
+    let result = run(&["convert", input.to_str().unwrap(), output.to_str().unwrap()]);
+
+    assert!(!result.status.success());
+    let stderr = text(&result.stderr);
+    assert!(
+        stderr.contains("unsupported output extension '.xyz'"),
+        "stderr: {stderr}"
+    );
+    assert!(!output.exists());
+}
+
+#[test]
+fn convert_rejects_invalid_resize_values() {
+    let dir = TempDir::new("badresize");
+    let input = source_image(&dir, 4, 4);
+    let output = dir.path().join("out.png");
+
+    let result = run(&[
+        "convert",
+        input.to_str().unwrap(),
+        output.to_str().unwrap(),
+        "--resize",
+        "0x4",
+    ]);
+
+    assert!(!result.status.success());
+    assert!(text(&result.stderr).contains("dimensions must be at least 1"));
+}

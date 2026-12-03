@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=PhotoBear
+GenericName=Photo Editor
+Comment=CS6-style raster and vector photo editor
+Exec=photobear %F
+TryExec=photobear
+Icon=photobear
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;VectorGraphics;
+MimeType=image/png;image/jpeg;image/webp;image/tiff;image/bmp;image/gif;image/svg+xml;image/vnd.adobe.photoshop;application/x-photobear;
+Keywords=photo;image;editor;paint;svg;psd;raster;
+StartupNotify=true
+StartupWMClass=photobear

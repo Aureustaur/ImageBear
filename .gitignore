@@ -1,0 +1,6 @@
+/target
+/.freebuff
+/.cloud-attachments
+**/*.rs.bk
+*.swp
+.DS_Store

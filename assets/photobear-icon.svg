@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14253B"/>
+      <stop offset="100%" stop-color="#0C1726"/>
+    </linearGradient>
+    <linearGradient id="pawGrad" gradientUnits="userSpaceOnUse" x1="0" y1="28" x2="0" y2="210">
+      <stop offset="0%" stop-color="#F2FAFF"/>
+      <stop offset="50%" stop-color="#B0DEFF"/>
+      <stop offset="100%" stop-color="#5BB8FF"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6CC4FF"/>
+      <stop offset="100%" stop-color="#3B8CD4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- CS6-style dark badge with crisp luminous blue-cyan border -->
+  <rect x="10" y="10" width="236" height="236" rx="34" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="10"/>
+
+  <!-- Subtle inner bevel highlight -->
+  <rect x="18" y="18" width="220" height="220" rx="27" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2"/>
+
+  <!-- Bold geometric Bear Paw (5 claws + 5 arched toes + wide sculpted metacarpal pad) -->
+  <g fill="url(#pawGrad)">
+    <!-- 5 stylized Bear-Built claw tips -->
+    <g transform="translate(46, 86) rotate(-32)">
+      <path d="M 0,-18 C 5,-6 7,4 5,11 C 2,13 -2,13 -5,11 C -7,4 -5,-6 0,-18 Z"/>
+    </g>
+    <g transform="translate(83, 58) rotate(-16)">
+      <path d="M 0,-20 C 5.5,-7 7.5,4 5.5,12 C 2,14 -2,14 -5.5,12 C -7.5,4 -5.5,-7 0,-20 Z"/>
+    </g>
+    <g transform="translate(128, 46) rotate(0)">
+      <path d="M 0,-22 C 6,-8 8,4 6,13 C 2,15 -2,15 -6,13 C -8,4 -6,-8 0,-22 Z"/>
+    </g>
+    <g transform="translate(173, 58) rotate(16)">
+      <path d="M 0,-20 C 5.5,-7 7.5,4 5.5,12 C 2,14 -2,14 -5.5,12 C -7.5,4 -5.5,-7 0,-20 Z"/>
+    </g>
+    <g transform="translate(210, 86) rotate(32)">
+      <path d="M 0,-18 C 5,-6 7,4 5,11 C 2,13 -2,13 -5,11 C -7,4 -5,-6 0,-18 Z"/>
+    </g>
+
+    <!-- 5 arched bear toe pads -->
+    <ellipse cx="59" cy="120" rx="13.5" ry="20" transform="rotate(-26 59 120)"/>
+    <ellipse cx="91" cy="95" rx="14" ry="21.5" transform="rotate(-13 91 95)"/>
+    <ellipse cx="128" cy="85" rx="14.5" ry="22.5"/>
+    <ellipse cx="165" cy="95" rx="14" ry="21.5" transform="rotate(13 165 95)"/>
+    <ellipse cx="197" cy="120" rx="13.5" ry="20" transform="rotate(26 197 120)"/>
+
+    <!-- Broad sculpted bear metacarpal heel pad -->
+    <path d="M 128,125
+             C 156,125 186,141 190,166
+             C 194,191 172,208 150,204
+             C 138,202 134,196 128,196
+             C 122,196 118,202 106,204
+             C 84,208 62,191 66,166
+             C 70,141 100,125 128,125 Z"/>
+  </g>
+</svg>
