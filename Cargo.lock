@@ -867,7 +867,7 @@ dependencies = [
 
 [[package]]
 name = "editor-app"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "editor-core",
  "eframe",
@@ -880,7 +880,7 @@ dependencies = [
 
 [[package]]
 name = "editor-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "cosmic-text",
  "fast_image_resize",
@@ -2746,7 +2746,7 @@ dependencies = [
 
 [[package]]
 name = "photobear-cli"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "editor-core",
 ]

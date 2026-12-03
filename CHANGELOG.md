@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-03
+
+### Added
+
+- Mode switching for Blur, Sharpen, and Smudge in the right-click brush popup, with the popup title following the active mode.
+- Mode switching for Dodge, Burn, Sponge Saturate, and Sponge Desaturate in the right-click brush popup.
+- Flow and Spacing sliders for the Brush in the right-click brush popup.
+- A live tip preview in the brush popup that follows size, hardness, spacing, strength, and the active mode, including a hard square tip for the Block eraser.
+
+### Fixed
+
+- Clicks inside the brush popup and other floating menus over the canvas no longer paint, sample, pan, or zoom the image behind them.
+- An ultra-fast click that presses and releases in the same frame now paints its dab, samples the eyedropper, and finalizes move, text, selection, crop, gradient, shape, and path gestures in that frame instead of dropping the press or leaving drag state behind.
+
 ## [1.0.0] - 2026-12-03
 
 ### Added
@@ -41,5 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only by design: no generative AI, cloud APIs, accounts, telemetry, or network client.
 - File parsers, RPSD archive extraction, recovery snapshots, and atomic save paths are the primary security surfaces. See [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/morganlowe/PhotoBear/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/morganlowe/PhotoBear/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.1
 [1.0.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.0
