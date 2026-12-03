@@ -3,19 +3,22 @@
 use std::time::Duration;
 
 use editor_core::{
-    Affine2D, AnchorPoint, BUILTIN_BRUSH_PRESETS, BrushSettings, CanvasDoc, CloneSession,
-    ColorRgba8, DodgeBurnSession, EraserMode, FillToolMode, FilterBrushSession, FreeTransformQuad,
-    GuideAxis, HealingMode, HealingSession, LassoMode, Layer, LayerId, MarqueeMode, PaintTarget,
-    PathSelectMode, PenSettings, PixelRect, ResampleFilter, SelectionOp, StrokeCap, StrokeJoin,
-    StrokeMode, StrokeSession, TextLayer, TileCoord, ToolId, VectorContent, VectorFill, VectorPath,
-    VectorShapeKind, VectorStroke, VectorSubpath, apply_gradient, apply_paint_bucket,
-    apply_patch_tool, magnetic_snap_point, translate_layer_tree,
+    Affine2D, AnchorPoint, BUILTIN_BRUSH_PRESETS, BrushSettings, BrushTipShape, CanvasDoc,
+    CloneSession, ColorRgba8, DodgeBurnSession, EraserMode, ExposureMode, FillToolMode,
+    FilterBrushMode, FilterBrushSession, FreeTransformQuad, GuideAxis, HealingMode, HealingSession,
+    LassoMode, Layer, LayerId, MarqueeMode, PaintTarget, PathSelectMode, PenSettings, PixelRect,
+    ResampleFilter, SelectionOp, StrokeCap, StrokeJoin, StrokeMode, StrokeSession, TextLayer,
+    TileCoord, ToolId, VectorContent, VectorFill, VectorPath, VectorShapeKind, VectorStroke,
+    VectorSubpath, apply_gradient, apply_paint_bucket, apply_patch_tool, magnetic_snap_point,
+    translate_layer_tree,
 };
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2};
 
 use crate::canvas_cache::{CanvasTextureCache, clamped_tile_doc_rect};
 use crate::icons::draw_brush_preview;
-use crate::panels::options_bar::{ToolOptions, show_size_hardness};
+use crate::panels::options_bar::{
+    ToolOptions, show_exposure_modes, show_filter_brush_modes, show_size_hardness,
+};
 use crate::theme::{
     CS6_BORDER, CS6_CANVAS_BG, CS6_GUIDE_CYAN, CS6_PANEL_BG, CS6_TEXT, CS6_TEXT_MUTED,
 };
@@ -260,17 +263,50 @@ fn brush_hud_title(tool: ToolId, opts: &ToolOptions) -> &'static str {
         ToolId::CloneStamp => "Clone Stamp",
         ToolId::SpotHealing if opts.healing.mode == HealingMode::SpotHealing => "Spot Healing",
         ToolId::SpotHealing => "Healing Brush",
-        ToolId::BlurSharpen => "Blur / Sharpen / Smudge",
-        ToolId::DodgeBurn => "Dodge / Burn / Sponge",
+        ToolId::BlurSharpen => match opts.filter_brush.mode {
+            FilterBrushMode::Blur => "Blur",
+            FilterBrushMode::Sharpen => "Sharpen",
+            FilterBrushMode::Smudge => "Smudge",
+        },
+        ToolId::DodgeBurn => match opts.dodge_burn.mode {
+            ExposureMode::Dodge => "Dodge",
+            ExposureMode::Burn => "Burn",
+            ExposureMode::SpongeSaturate => "Sponge+",
+            ExposureMode::SpongeDesaturate => "Sponge-",
+        },
         _ => "Brush",
     }
 }
 
+fn brush_hud_diameter(tool: ToolId, opts: &ToolOptions) -> f32 {
+    match tool {
+        ToolId::Brush => opts.brush.diameter,
+        ToolId::Pencil => opts.pencil.diameter,
+        ToolId::Eraser => opts.eraser.diameter,
+        ToolId::BackgroundEraser => opts.background_eraser.diameter,
+        ToolId::CloneStamp => opts.clone_stamp.diameter,
+        ToolId::SpotHealing => opts.healing.diameter,
+        ToolId::BlurSharpen => opts.filter_brush.diameter,
+        ToolId::DodgeBurn => opts.dodge_burn.diameter,
+        _ => 0.0,
+    }
+}
+
 fn show_percent_slider(ui: &mut egui::Ui, label: &str, value: &mut f32, min: f32) -> bool {
+    show_percent_slider_range(ui, label, value, min, 100.0)
+}
+
+fn show_percent_slider_range(
+    ui: &mut egui::Ui,
+    label: &str,
+    value: &mut f32,
+    min: f32,
+    max: f32,
+) -> bool {
     let mut percent = *value * 100.0;
     if ui
         .add(
-            egui::Slider::new(&mut percent, min..=100.0)
+            egui::Slider::new(&mut percent, min..=max)
                 .text(label)
                 .fixed_decimals(0)
                 .suffix("%"),
@@ -370,23 +406,88 @@ fn show_brush_hud_presets(ui: &mut egui::Ui, opts: &mut ToolOptions) {
     }
 }
 
+/// Brush-model view of the active tool for the header preview. The tip renderer only reads shape,
+/// hardness, and strength, so no other fields need mapping here.
+fn brush_hud_preview_settings(tool: ToolId, opts: &ToolOptions) -> BrushSettings {
+    let tip = |hardness: f32, strength: f32| BrushSettings {
+        hardness,
+        opacity: 1.0,
+        flow: strength,
+        ..BrushSettings::DEFAULT_INIT
+    };
+    match tool {
+        ToolId::Brush => opts.brush,
+        ToolId::Pencil => opts.pencil.as_brush(),
+        ToolId::Eraser => {
+            let strength = opts.eraser.flow * opts.eraser.opacity;
+            match opts.eraser.mode {
+                // The stroke engine paints block dabs as hard squares, not softened rounds.
+                EraserMode::Block => BrushSettings {
+                    tip_shape: BrushTipShape::Square,
+                    ..tip(1.0, strength)
+                },
+                EraserMode::Brush => tip(opts.eraser.hardness, strength),
+            }
+        }
+        ToolId::BackgroundEraser => opts.background_eraser.as_brush(),
+        ToolId::CloneStamp => tip(
+            opts.clone_stamp.hardness,
+            opts.clone_stamp.flow * opts.clone_stamp.opacity,
+        ),
+        ToolId::SpotHealing => tip(opts.healing.hardness, opts.healing.opacity),
+        ToolId::BlurSharpen => tip(opts.filter_brush.hardness, opts.filter_brush.strength),
+        ToolId::DodgeBurn => tip(opts.dodge_burn.hardness, opts.dodge_burn.exposure),
+        _ => BrushSettings::DEFAULT_INIT,
+    }
+}
+
+/// Live tip preview using the same renderer as the preset cells. Dabs repeat at the spacing
+/// interval, so shape, hardness, spacing, and strength all move with their controls.
+fn show_brush_hud_live_preview(ui: &mut egui::Ui, settings: BrushSettings) {
+    let (rect, _) = ui.allocate_exact_size(vec2(84.0, 26.0), Sense::hover());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 2.0, Color32::from_rgb(26, 26, 26));
+    painter.rect_stroke(
+        rect,
+        2.0,
+        Stroke::new(1.0, CS6_BORDER),
+        egui::StrokeKind::Inside,
+    );
+
+    let inner = rect.shrink2(vec2(4.0, 4.0));
+    let tip_side = inner.height();
+    let step = (settings.spacing.clamp(0.01, 4.0) * tip_side).max(1.0);
+    let strength = (settings.opacity * settings.flow).clamp(0.2, 1.0);
+    let color = Color32::from_rgba_unmultiplied(
+        CS6_TEXT.r(),
+        CS6_TEXT.g(),
+        CS6_TEXT.b(),
+        (strength * 255.0) as u8,
+    );
+
+    let mut center_x = inner.left() + tip_side * 0.5;
+    while center_x <= inner.right() - tip_side * 0.5 + 0.5 {
+        draw_brush_preview(
+            &painter,
+            Rect::from_center_size(pos2(center_x, inner.center().y), Vec2::splat(tip_side)),
+            settings,
+            color,
+        );
+        center_x += step;
+    }
+}
+
 fn show_brush_hud(ui: &mut egui::Ui, tool: ToolId, opts: &mut ToolOptions) {
-    ui.set_min_width(276.0);
+    ui.set_min_width(288.0);
+    ui.spacing_mut().slider_width = 168.0;
+
     ui.horizontal(|ui| {
         ui.strong(brush_hud_title(tool, opts));
         ui.separator();
-        let diameter = match tool {
-            ToolId::Brush => opts.brush.diameter,
-            ToolId::Pencil => opts.pencil.diameter,
-            ToolId::Eraser => opts.eraser.diameter,
-            ToolId::BackgroundEraser => opts.background_eraser.diameter,
-            ToolId::CloneStamp => opts.clone_stamp.diameter,
-            ToolId::SpotHealing => opts.healing.diameter,
-            ToolId::BlurSharpen => opts.filter_brush.diameter,
-            ToolId::DodgeBurn => opts.dodge_burn.diameter,
-            _ => 0.0,
-        };
-        ui.weak(format!("{diameter:.0} px"));
+        ui.weak(format!("{:.0} px", brush_hud_diameter(tool, opts)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            show_brush_hud_live_preview(ui, brush_hud_preview_settings(tool, opts));
+        });
     });
     ui.separator();
 
@@ -400,6 +501,9 @@ fn show_brush_hud(ui: &mut egui::Ui, tool: ToolId, opts: &mut ToolOptions) {
             let mut changed =
                 show_size_hardness(ui, &mut opts.brush.diameter, &mut opts.brush.hardness);
             changed |= show_percent_slider(ui, "Opacity", &mut opts.brush.opacity, 1.0);
+            changed |= show_percent_slider(ui, "Flow", &mut opts.brush.flow, 1.0);
+            changed |=
+                show_percent_slider_range(ui, "Spacing", &mut opts.brush.spacing, 1.0, 200.0);
             if changed {
                 opts.brush_preset_name = "Custom".to_string();
             }
@@ -454,6 +558,9 @@ fn show_brush_hud(ui: &mut egui::Ui, tool: ToolId, opts: &mut ToolOptions) {
             show_percent_slider(ui, "Opacity", &mut opts.healing.opacity, 1.0);
         }
         ToolId::BlurSharpen => {
+            ui.horizontal(|ui| {
+                show_filter_brush_modes(ui, &mut opts.filter_brush.mode);
+            });
             show_size_hardness(
                 ui,
                 &mut opts.filter_brush.diameter,
@@ -462,6 +569,9 @@ fn show_brush_hud(ui: &mut egui::Ui, tool: ToolId, opts: &mut ToolOptions) {
             show_percent_slider(ui, "Strength", &mut opts.filter_brush.strength, 1.0);
         }
         ToolId::DodgeBurn => {
+            ui.horizontal(|ui| {
+                show_exposure_modes(ui, &mut opts.dodge_burn.mode);
+            });
             show_size_hardness(
                 ui,
                 &mut opts.dodge_burn.diameter,
@@ -503,6 +613,9 @@ pub struct ViewportState {
     move_drag: Option<MoveDragState>,
     last_canvas_rect: Rect,
     pan_last_screen: Option<Pos2>,
+    /// True from a press that began on the canvas until it is released. Raw pointer flags are
+    /// global, so this keeps a popup press from sampling, panning, or painting behind it.
+    canvas_press_active: bool,
     last_stroke_doc: Option<Pos2>,
     dragging_guide: Option<ActiveGuideDrag>,
     active_session: Option<ActiveToolSession>,
@@ -535,6 +648,19 @@ impl Default for ViewportState {
     }
 }
 
+/// Keeps a primary press owned by the canvas for its whole lifetime. Raw egui button state is
+/// global, and an ultra-fast click can report press and release in the same frame: the press
+/// wins that frame so the click is still delivered, then the latch clears once no button is down.
+fn latch_canvas_press(active: bool, pressed: bool, down: bool, pointer_on_canvas: bool) -> bool {
+    if pressed {
+        pointer_on_canvas
+    } else if down {
+        active
+    } else {
+        false
+    }
+}
+
 impl ViewportState {
     pub fn new() -> Self {
         Self {
@@ -555,6 +681,7 @@ impl ViewportState {
             move_drag: None,
             last_canvas_rect: Rect::NOTHING,
             pan_last_screen: None,
+            canvas_press_active: false,
             last_stroke_doc: None,
             dragging_guide: None,
             active_session: None,
@@ -985,14 +1112,35 @@ impl ViewportState {
 
         let response = ui.allocate_rect(full_rect, Sense::click_and_drag());
         let pointer_pos = ui.input(|i| i.pointer.hover_pos());
-        let primary_down = ui.input(|i| i.pointer.primary_down());
-        let primary_pressed = ui.input(|i| i.pointer.primary_pressed());
+        // Raw pointer flags are global, so a press that belongs to the brush HUD or another popup
+        // above the canvas must not also reach the canvas.
+        let pointer_on_canvas = response.contains_pointer() && !ui.ctx().any_popup_open();
+        let raw_primary_pressed = ui.input(|i| i.pointer.primary_pressed());
+        let raw_primary_down = ui.input(|i| i.pointer.primary_down());
+        // Latch the press for its whole life: a drag that began on the canvas keeps working
+        // when it crosses a popup, while a press that began in a popup never reaches the image.
+        self.canvas_press_active = latch_canvas_press(
+            self.canvas_press_active,
+            raw_primary_pressed,
+            raw_primary_down,
+            pointer_on_canvas,
+        );
+        let primary_pressed = raw_primary_pressed && self.canvas_press_active;
+        let primary_down = raw_primary_down && self.canvas_press_active;
         let primary_released = ui.input(|i| i.pointer.primary_released());
         let double_clicked = response.double_clicked();
-        let middle_down = ui.input(|i| i.pointer.middle_down());
+        // A middle-button pan is gated the same way, but continues once it has started so the
+        // pointer can pass over a popup mid-drag.
+        let middle_down = ui.input(|i| i.pointer.middle_down())
+            && (pointer_on_canvas || self.pan_last_screen.is_some());
         let alt_held = ui.input(|i| i.modifiers.alt);
         let shift_held = ui.input(|i| i.modifiers.shift);
         let cmd_held = ui.input(|i| i.modifiers.command);
+        // An ultra-fast click reports its press and release in one frame, with `primary_down`
+        // already false. Every gesture below is an if/else chain that would otherwise drop the
+        // release, so the release is replayed on its own after each press phase. A release that
+        // ends an older click while a new press is still held stays a normal press frame.
+        let same_frame_click = primary_pressed && primary_released && !raw_primary_down;
 
         // A canvas click must release focus left behind by a dialog/text field; otherwise
         // `text_edit_focused` can keep global shortcuts such as Ctrl+C/X/V disabled.
@@ -1044,6 +1192,7 @@ impl ViewportState {
         if scroll_delta.y.abs() > 0.1
             && let Some(pos) = pointer_pos
             && canvas_rect.contains(pos)
+            && pointer_on_canvas
         {
             let factor = (1.0 + scroll_delta.y * 0.002).clamp(0.5, 2.0);
             self.zoom_at_screen_pos(canvas_rect, pos, factor);
@@ -1057,8 +1206,20 @@ impl ViewportState {
             pointer_pos,
             primary_pressed,
             primary_down,
-            primary_released,
+            primary_released && !same_frame_click,
         );
+        if same_frame_click {
+            self.handle_guide_interaction(
+                ui,
+                doc,
+                full_rect,
+                canvas_rect,
+                pointer_pos,
+                false,
+                false,
+                true,
+            );
+        }
 
         // Space is a character while typing into a text box, so it must not grab the hand.
         let is_panning_mode =
@@ -1092,17 +1253,29 @@ impl ViewportState {
                         pointer_pos,
                         primary_pressed,
                         primary_down,
-                        primary_released,
+                        primary_released && !same_frame_click,
                         shift_held,
                         alt_held,
                         cmd_held,
                     );
+                    if same_frame_click {
+                        self.handle_free_transform_input(
+                            canvas_rect,
+                            pointer_pos,
+                            false,
+                            false,
+                            true,
+                            shift_held,
+                            alt_held,
+                            cmd_held,
+                        );
+                    }
                     self.refresh_free_transform_preview(doc);
                 } else {
                     let mod_sel_op =
                         effective_selection_op(shift_held, alt_held, opts.selection_op);
                     self.update_text_editing(ui, doc, active_tool);
-                    self.handle_active_tool_input(
+                    self.handle_tool_frame(
                         doc,
                         canvas_rect,
                         active_tool,
@@ -1470,6 +1643,66 @@ impl ViewportState {
         });
 
         vp_action
+    }
+
+    /// Runs one frame of canvas tool input, splitting a same-frame press and release into a
+    /// press phase followed by a release-only phase so the gesture finalizes immediately.
+    #[allow(clippy::too_many_arguments)]
+    fn handle_tool_frame(
+        &mut self,
+        doc: &mut CanvasDoc,
+        canvas_rect: Rect,
+        active_tool: ToolId,
+        opts: &ToolOptions,
+        sel_op: SelectionOp,
+        pointer_pos: Option<Pos2>,
+        primary_pressed: bool,
+        primary_down: bool,
+        primary_released: bool,
+        double_clicked: bool,
+        alt_held: bool,
+        shift_held: bool,
+        clicked: bool,
+        stroke_pressure: f32,
+        status_message: &mut Option<String>,
+    ) {
+        let same_frame_click = primary_pressed && primary_released && !primary_down;
+        self.handle_active_tool_input(
+            doc,
+            canvas_rect,
+            active_tool,
+            opts,
+            sel_op,
+            pointer_pos,
+            primary_pressed,
+            primary_down,
+            primary_released && !same_frame_click,
+            double_clicked,
+            alt_held,
+            shift_held,
+            clicked,
+            stroke_pressure,
+            status_message,
+        );
+        if same_frame_click {
+            self.handle_active_tool_input(
+                doc,
+                canvas_rect,
+                active_tool,
+                opts,
+                sel_op,
+                pointer_pos,
+                false,
+                false,
+                true,
+                false,
+                alt_held,
+                shift_held,
+                false,
+                stroke_pressure,
+                status_message,
+            );
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -4116,5 +4349,197 @@ mod brush_hud_tests {
         assert!(brush_hud_available(ToolId::SpotHealing, &opts));
         opts.healing.mode = HealingMode::Patch;
         assert!(!brush_hud_available(ToolId::SpotHealing, &opts));
+    }
+
+    #[test]
+    fn brush_hud_titles_follow_the_active_mode() {
+        let mut opts = ToolOptions::default();
+
+        opts.filter_brush.mode = FilterBrushMode::Blur;
+        assert_eq!(brush_hud_title(ToolId::BlurSharpen, &opts), "Blur");
+        opts.filter_brush.mode = FilterBrushMode::Sharpen;
+        assert_eq!(brush_hud_title(ToolId::BlurSharpen, &opts), "Sharpen");
+        opts.filter_brush.mode = FilterBrushMode::Smudge;
+        assert_eq!(brush_hud_title(ToolId::BlurSharpen, &opts), "Smudge");
+
+        opts.dodge_burn.mode = ExposureMode::Dodge;
+        assert_eq!(brush_hud_title(ToolId::DodgeBurn, &opts), "Dodge");
+        opts.dodge_burn.mode = ExposureMode::Burn;
+        assert_eq!(brush_hud_title(ToolId::DodgeBurn, &opts), "Burn");
+        opts.dodge_burn.mode = ExposureMode::SpongeSaturate;
+        assert_eq!(brush_hud_title(ToolId::DodgeBurn, &opts), "Sponge+");
+        opts.dodge_burn.mode = ExposureMode::SpongeDesaturate;
+        assert_eq!(brush_hud_title(ToolId::DodgeBurn, &opts), "Sponge-");
+    }
+
+    #[test]
+    fn brush_hud_preview_maps_tool_tip_settings() {
+        let mut opts = ToolOptions::default();
+        opts.brush.diameter = 77.0;
+        opts.brush.flow = 0.42;
+        assert_eq!(brush_hud_preview_settings(ToolId::Brush, &opts), opts.brush);
+
+        opts.filter_brush.hardness = 0.3;
+        opts.filter_brush.strength = 0.65;
+        let preview = brush_hud_preview_settings(ToolId::BlurSharpen, &opts);
+        assert_eq!(preview.hardness, 0.3);
+        assert_eq!(preview.flow, 0.65);
+
+        let pencil = brush_hud_preview_settings(ToolId::Pencil, &opts);
+        assert_eq!(pencil.tip_shape, BrushTipShape::Square);
+        assert_eq!(pencil.hardness, 1.0);
+
+        opts.eraser.mode = EraserMode::Brush;
+        opts.eraser.hardness = 0.4;
+        let eraser = brush_hud_preview_settings(ToolId::Eraser, &opts);
+        assert_eq!(eraser.tip_shape, BrushTipShape::Round);
+        assert_eq!(eraser.hardness, 0.4);
+
+        opts.eraser.mode = EraserMode::Block;
+        let block_eraser = brush_hud_preview_settings(ToolId::Eraser, &opts);
+        assert_eq!(block_eraser.tip_shape, BrushTipShape::Square);
+        assert_eq!(block_eraser.hardness, 1.0);
+    }
+}
+
+#[cfg(test)]
+mod canvas_press_latch_tests {
+    use super::latch_canvas_press;
+
+    #[test]
+    fn a_same_frame_click_keeps_the_press_latched() {
+        // Press and release land in one frame, so egui reports no button down: the press must
+        // still win, or the dab, sample, or move press is dropped.
+        let active = latch_canvas_press(false, true, false, true);
+        assert!(active);
+        // The next idle frame clears it.
+        assert!(!latch_canvas_press(active, false, false, true));
+    }
+
+    #[test]
+    fn a_press_that_belongs_to_a_popup_never_latches() {
+        assert!(!latch_canvas_press(false, true, true, false));
+        // The same held press moving over the canvas later must stay out.
+        assert!(!latch_canvas_press(false, false, true, true));
+    }
+
+    #[test]
+    fn a_canvas_drag_stays_latched_while_it_crosses_a_popup() {
+        let active = latch_canvas_press(false, true, true, true);
+        assert!(active);
+        assert!(latch_canvas_press(active, false, true, false));
+        assert!(!latch_canvas_press(active, false, false, false));
+    }
+}
+
+#[cfg(test)]
+mod same_frame_click_tests {
+    use super::*;
+
+    fn canvas() -> Rect {
+        Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))
+    }
+
+    fn viewport(doc: &CanvasDoc) -> ViewportState {
+        let mut vp = ViewportState::new();
+        vp.center_doc = vec2(doc.width as f32 * 0.5, doc.height as f32 * 0.5);
+        vp
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_tool(
+        vp: &mut ViewportState,
+        doc: &mut CanvasDoc,
+        tool: ToolId,
+        pos: Pos2,
+        pressed: bool,
+        down: bool,
+        released: bool,
+    ) {
+        let opts = ToolOptions::default();
+        let mut status = None;
+        vp.handle_tool_frame(
+            doc,
+            canvas(),
+            tool,
+            &opts,
+            SelectionOp::Replace,
+            Some(pos),
+            pressed,
+            down,
+            released,
+            false,
+            false,
+            false,
+            false,
+            1.0,
+            &mut status,
+        );
+    }
+
+    #[test]
+    fn a_same_frame_click_finishes_the_move_gesture() {
+        let mut doc = CanvasDoc::new_blank("Click", 200, 150, Some(ColorRgba8::WHITE));
+        let mut vp = viewport(&doc);
+        run_tool(
+            &mut vp,
+            &mut doc,
+            ToolId::Move,
+            pos2(200.0, 150.0),
+            true,
+            false,
+            true,
+        );
+        assert!(vp.move_drag.is_none());
+    }
+
+    #[test]
+    fn a_held_press_still_keeps_the_move_gesture_open() {
+        let mut doc = CanvasDoc::new_blank("Click", 200, 150, Some(ColorRgba8::WHITE));
+        let mut vp = viewport(&doc);
+        run_tool(
+            &mut vp,
+            &mut doc,
+            ToolId::Move,
+            pos2(200.0, 150.0),
+            true,
+            true,
+            false,
+        );
+        assert!(vp.move_drag.is_some());
+    }
+
+    #[test]
+    fn a_release_from_an_older_click_leaves_a_held_press_open() {
+        let mut doc = CanvasDoc::new_blank("Click", 200, 150, Some(ColorRgba8::WHITE));
+        let mut vp = viewport(&doc);
+        run_tool(
+            &mut vp,
+            &mut doc,
+            ToolId::Move,
+            pos2(200.0, 150.0),
+            true,
+            true,
+            true,
+        );
+        assert!(vp.move_drag.is_some());
+    }
+
+    #[test]
+    fn a_same_frame_click_finishes_the_text_gesture() {
+        let mut doc = CanvasDoc::new_blank("Click", 200, 150, Some(ColorRgba8::WHITE));
+        let before = doc.layers.len();
+        let mut vp = viewport(&doc);
+        run_tool(
+            &mut vp,
+            &mut doc,
+            ToolId::Type,
+            pos2(200.0, 150.0),
+            true,
+            false,
+            true,
+        );
+        assert!(vp.text_pending.is_none());
+        assert_eq!(doc.layers.len(), before + 1);
     }
 }

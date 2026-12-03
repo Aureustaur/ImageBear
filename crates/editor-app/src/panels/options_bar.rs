@@ -146,6 +146,21 @@ pub(crate) fn show_size_hardness(
     changed
 }
 
+pub(crate) fn show_filter_brush_modes(ui: &mut egui::Ui, mode: &mut FilterBrushMode) {
+    ui.label("Mode:");
+    ui.selectable_value(mode, FilterBrushMode::Blur, "Blur");
+    ui.selectable_value(mode, FilterBrushMode::Sharpen, "Sharpen");
+    ui.selectable_value(mode, FilterBrushMode::Smudge, "Smudge");
+}
+
+pub(crate) fn show_exposure_modes(ui: &mut egui::Ui, mode: &mut ExposureMode) {
+    ui.label("Mode:");
+    ui.selectable_value(mode, ExposureMode::Dodge, "Dodge");
+    ui.selectable_value(mode, ExposureMode::Burn, "Burn");
+    ui.selectable_value(mode, ExposureMode::SpongeSaturate, "Sponge+");
+    ui.selectable_value(mode, ExposureMode::SpongeDesaturate, "Sponge-");
+}
+
 fn show_pressure_controls(ui: &mut egui::Ui, pressure: &mut PressureSettings) {
     ui.separator();
     ui.label("Pen Pressure:");
@@ -1010,10 +1025,7 @@ pub fn show_options_bar(
                 }
             }
             ToolId::BlurSharpen => {
-                ui.label("Mode:");
-                ui.selectable_value(&mut opts.filter_brush.mode, FilterBrushMode::Blur, "Blur");
-                ui.selectable_value(&mut opts.filter_brush.mode, FilterBrushMode::Sharpen, "Sharpen");
-                ui.selectable_value(&mut opts.filter_brush.mode, FilterBrushMode::Smudge, "Smudge");
+                show_filter_brush_modes(ui, &mut opts.filter_brush.mode);
                 ui.separator();
                 show_size_hardness(
                     ui,
@@ -1034,11 +1046,7 @@ pub fn show_options_bar(
                 }
             }
             ToolId::DodgeBurn => {
-                ui.label("Mode:");
-                ui.selectable_value(&mut opts.dodge_burn.mode, ExposureMode::Dodge, "Dodge");
-                ui.selectable_value(&mut opts.dodge_burn.mode, ExposureMode::Burn, "Burn");
-                ui.selectable_value(&mut opts.dodge_burn.mode, ExposureMode::SpongeSaturate, "Sponge+");
-                ui.selectable_value(&mut opts.dodge_burn.mode, ExposureMode::SpongeDesaturate, "Sponge-");
+                show_exposure_modes(ui, &mut opts.dodge_burn.mode);
                 ui.separator();
                 if matches!(opts.dodge_burn.mode, ExposureMode::Dodge | ExposureMode::Burn) {
                     ui.label("Range:");
