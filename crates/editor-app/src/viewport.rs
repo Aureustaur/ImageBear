@@ -4542,4 +4542,38 @@ mod same_frame_click_tests {
         assert!(vp.text_pending.is_none());
         assert_eq!(doc.layers.len(), before + 1);
     }
+
+    #[test]
+    fn a_same_frame_click_paints_a_brush_dab() {
+        let mut doc = CanvasDoc::new_blank("Click", 200, 150, Some(ColorRgba8::WHITE));
+        let mut vp = viewport(&doc);
+        run_tool(
+            &mut vp,
+            &mut doc,
+            ToolId::Brush,
+            pos2(200.0, 150.0),
+            true,
+            false,
+            true,
+        );
+        let dab = doc.sample_composite_color(100, 75, 0).expect("dab pixel");
+        assert_ne!(dab, ColorRgba8::WHITE, "the click must paint a dab");
+    }
+
+    #[test]
+    fn a_same_frame_click_updates_the_eyedropper_foreground() {
+        let mut doc = CanvasDoc::new_blank("Click", 200, 150, Some(ColorRgba8::WHITE));
+        doc.foreground = ColorRgba8::BLACK;
+        let mut vp = viewport(&doc);
+        run_tool(
+            &mut vp,
+            &mut doc,
+            ToolId::Eyedropper,
+            pos2(200.0, 150.0),
+            true,
+            false,
+            true,
+        );
+        assert_eq!(doc.foreground, ColorRgba8::WHITE);
+    }
 }
