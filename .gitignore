@@ -1,6 +1,8 @@
 /target
 /.freebuff
 /.cloud-attachments
+# Private reference material; not part of the project or public releases.
+/Info/
 **/*.rs.bk
 *.swp
 .DS_Store

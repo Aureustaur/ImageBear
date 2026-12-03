@@ -1,0 +1,249 @@
+//! Cut job model and absolute HP-GL command encoding.
+
+use std::fmt::Write;
+
+use crate::PlotterError;
+use crate::flatten::{Point, Polyline, approx_eq};
+use crate::profile::{CutterProfile, CutterSettings};
+use crate::transport::Transport;
+
+/// A flattened job in millimetres, plus the tool settings for the cut.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CutJob {
+    /// Polylines in drawing order.
+    pub polylines: Vec<Polyline>,
+    /// Force and speed for this job.
+    pub settings: CutterSettings,
+}
+
+impl CutJob {
+    /// Creates a job from flattened polylines and tool settings.
+    pub fn new(polylines: Vec<Polyline>, settings: CutterSettings) -> Self {
+        Self {
+            polylines,
+            settings,
+        }
+    }
+}
+
+/// Encodes one job as an absolute CAMM-GL command stream.
+///
+/// The stream initializes the plotter, selects tool 1, sets force with `!FS`,
+/// sets speed with `VS` in centimetres per second, switches to absolute mode,
+/// and emits `PU`/`PD` moves in plotter units.
+pub fn encode_job(profile: &CutterProfile, job: &CutJob) -> Result<String, PlotterError> {
+    if job.polylines.is_empty() {
+        return Err(PlotterError::EmptyJob);
+    }
+    validate_force(profile, job.settings.force_gf)?;
+    let speed_cm_s = validate_speed(profile, job.settings.speed_mm_s)?;
+
+    let mut out = String::new();
+    out.push_str("IN;SP1;");
+    let _ = write!(out, "!FS{};VS{};PA;", job.settings.force_gf, speed_cm_s);
+
+    for polyline in &job.polylines {
+        encode_polyline(profile, polyline, &mut out)?;
+    }
+
+    Ok(out)
+}
+
+/// Encodes a job and writes the complete stream to `transport`.
+pub fn send_job<T: Transport>(
+    profile: &CutterProfile,
+    job: &CutJob,
+    transport: &mut T,
+) -> Result<(), PlotterError> {
+    let stream = encode_job(profile, job)?;
+    transport
+        .write_all(stream.as_bytes())
+        .map_err(|error| PlotterError::Transport(error.to_string()))?;
+    transport
+        .flush()
+        .map_err(|error| PlotterError::Transport(error.to_string()))?;
+    Ok(())
+}
+
+fn encode_polyline(
+    profile: &CutterProfile,
+    polyline: &Polyline,
+    out: &mut String,
+) -> Result<(), PlotterError> {
+    if polyline.points.len() < 2 {
+        return Err(PlotterError::DegeneratePolyline);
+    }
+
+    let first = polyline.points[0];
+    let (first_x, first_y) = point_to_units(profile, first)?;
+    let _ = write!(out, "PU{first_x},{first_y};");
+
+    let mut last = first;
+    for point in &polyline.points[1..] {
+        let (x, y) = point_to_units(profile, *point)?;
+        let _ = write!(out, "PD{x},{y};");
+        last = *point;
+    }
+
+    if polyline.closed && !approx_eq(last, first) {
+        let (x, y) = point_to_units(profile, first)?;
+        let _ = write!(out, "PD{x},{y};");
+    }
+
+    out.push_str("PU;");
+    Ok(())
+}
+
+fn validate_force(profile: &CutterProfile, force_gf: u16) -> Result<(), PlotterError> {
+    if !(profile.min_force_gf..=profile.max_force_gf).contains(&force_gf) {
+        return Err(PlotterError::ForceOutOfRange {
+            force_gf,
+            min: profile.min_force_gf,
+            max: profile.max_force_gf,
+        });
+    }
+    Ok(())
+}
+
+fn validate_speed(profile: &CutterProfile, speed_mm_s: u16) -> Result<u16, PlotterError> {
+    const MIN_SPEED_MM_S: u16 = 10;
+
+    if speed_mm_s < MIN_SPEED_MM_S || speed_mm_s > profile.max_speed_mm_s {
+        return Err(PlotterError::SpeedOutOfRange {
+            speed_mm_s,
+            min: MIN_SPEED_MM_S,
+            max: profile.max_speed_mm_s,
+        });
+    }
+    if !speed_mm_s.is_multiple_of(10) {
+        return Err(PlotterError::SpeedNotWholeCm { speed_mm_s });
+    }
+    Ok(speed_mm_s / 10)
+}
+
+fn point_to_units(profile: &CutterProfile, point: Point) -> Result<(i32, i32), PlotterError> {
+    Ok((
+        coordinate_to_units(point.x, profile.units_per_mm)?,
+        coordinate_to_units(point.y, profile.units_per_mm)?,
+    ))
+}
+
+fn coordinate_to_units(value: f32, units_per_mm: u32) -> Result<i32, PlotterError> {
+    if !value.is_finite() {
+        return Err(PlotterError::NonFiniteCoordinate);
+    }
+
+    let scaled = f64::from(value) * f64::from(units_per_mm);
+    let rounded = scaled.round();
+    if !rounded.is_finite() || rounded < f64::from(i32::MIN) || rounded > f64::from(i32::MAX) {
+        return Err(PlotterError::CoordinateOverflow);
+    }
+    Ok(rounded as i32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile::CAMM1_CM24;
+    use crate::transport::MockTransport;
+
+    fn square() -> Polyline {
+        Polyline {
+            points: vec![
+                Point::new(10.0, 10.0),
+                Point::new(20.0, 10.0),
+                Point::new(20.0, 20.0),
+                Point::new(10.0, 20.0),
+            ],
+            closed: true,
+        }
+    }
+
+    fn square_job() -> CutJob {
+        CutJob::new(vec![square()], CutterSettings::new(80, 100))
+    }
+
+    #[test]
+    fn cm24_profile_has_the_expected_limits() {
+        assert_eq!(CAMM1_CM24.id, "roland-camm1-cm24");
+        assert_eq!(CAMM1_CM24.display_name, "Roland CAMM-1 CM-24");
+        assert_eq!(CAMM1_CM24.units_per_mm, 40);
+        assert_eq!(CAMM1_CM24.max_media_width_mm, 584.0);
+        assert_eq!(CAMM1_CM24.max_media_length_mm, 24_998.0);
+        assert_eq!(CAMM1_CM24.min_force_gf, 30);
+        assert_eq!(CAMM1_CM24.max_force_gf, 200);
+        assert_eq!(CAMM1_CM24.max_speed_mm_s, 400);
+        assert_eq!(CAMM1_CM24.default_settings(), CutterSettings::new(80, 100));
+    }
+
+    #[test]
+    fn encodes_force_speed_and_a_closed_square() {
+        let stream = encode_job(&CAMM1_CM24, &square_job()).expect("square job should encode");
+
+        assert_eq!(
+            stream,
+            "IN;SP1;!FS80;VS10;PA;PU400,400;PD800,400;PD800,800;PD400,800;PD400,400;PU;"
+        );
+    }
+
+    #[test]
+    fn rejects_force_outside_the_profile() {
+        let job = CutJob::new(vec![square()], CutterSettings::new(29, 100));
+        let error = encode_job(&CAMM1_CM24, &job).expect_err("low force should fail");
+
+        assert!(matches!(
+            error,
+            PlotterError::ForceOutOfRange {
+                force_gf: 29,
+                min: 30,
+                max: 200
+            }
+        ));
+    }
+
+    #[test]
+    fn rejects_speed_that_is_not_a_whole_centimetre_per_second() {
+        let job = CutJob::new(vec![square()], CutterSettings::new(80, 105));
+        let error = encode_job(&CAMM1_CM24, &job).expect_err("fractional cm/s should fail");
+
+        assert!(matches!(
+            error,
+            PlotterError::SpeedNotWholeCm { speed_mm_s: 105 }
+        ));
+    }
+
+    #[test]
+    fn rejects_an_empty_job() {
+        let job = CutJob::new(Vec::new(), CutterSettings::new(80, 100));
+        assert_eq!(encode_job(&CAMM1_CM24, &job), Err(PlotterError::EmptyJob));
+    }
+
+    #[test]
+    fn mock_transport_receives_the_complete_stream() {
+        let job = square_job();
+        let expected = encode_job(&CAMM1_CM24, &job).expect("square job should encode");
+        let mut transport = MockTransport::default();
+
+        send_job(&CAMM1_CM24, &job, &mut transport).expect("mock send should succeed");
+
+        assert_eq!(transport.written, expected.as_bytes());
+        assert_eq!(transport.flush_count, 1);
+    }
+
+    #[test]
+    fn mock_transport_failure_is_reported() {
+        let job = square_job();
+        let mut transport = MockTransport {
+            fail: true,
+            ..MockTransport::default()
+        };
+
+        let error = send_job(&CAMM1_CM24, &job, &mut transport)
+            .expect_err("failing transport should return an error");
+
+        assert!(matches!(
+            error,
+            PlotterError::Transport(message) if message.contains("mock transport failure")
+        ));
+    }
+}

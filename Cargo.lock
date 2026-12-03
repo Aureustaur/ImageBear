@@ -896,6 +896,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "editor-plotter"
+version = "1.0.1"
+dependencies = [
+ "editor-core",
+]
+
+[[package]]
 name = "eframe"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
