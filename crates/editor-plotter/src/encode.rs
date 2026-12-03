@@ -32,21 +32,35 @@ impl CutJob {
 /// sets speed with `VS` in centimetres per second, switches to absolute mode,
 /// and emits `PU`/`PD` moves in plotter units.
 pub fn encode_job(profile: &CutterProfile, job: &CutJob) -> Result<String, PlotterError> {
+    Ok(encode_job_chunks(profile, job)?.concat())
+}
+
+/// Encodes one job as a header chunk followed by one chunk per polyline.
+///
+/// Concatenating the result is byte-for-byte identical to [`encode_job`]. The
+/// split exists so a cancellable sender can stop before the next path instead
+/// of interrupting a path that has already started.
+pub fn encode_job_chunks(
+    profile: &CutterProfile,
+    job: &CutJob,
+) -> Result<Vec<String>, PlotterError> {
     if job.polylines.is_empty() {
         return Err(PlotterError::EmptyJob);
     }
     validate_force(profile, job.settings.force_gf)?;
     let speed_cm_s = validate_speed(profile, job.settings.speed_mm_s)?;
 
-    let mut out = String::new();
-    out.push_str("IN;SP1;");
-    let _ = write!(out, "!FS{};VS{};PA;", job.settings.force_gf, speed_cm_s);
+    let header = format!("IN;SP1;!FS{};VS{};PA;", job.settings.force_gf, speed_cm_s);
+    let mut chunks = Vec::with_capacity(job.polylines.len() + 1);
+    chunks.push(header);
 
     for polyline in &job.polylines {
-        encode_polyline(profile, polyline, &mut out)?;
+        let mut chunk = String::new();
+        encode_polyline(profile, polyline, &mut chunk)?;
+        chunks.push(chunk);
     }
 
-    Ok(out)
+    Ok(chunks)
 }
 
 /// Encodes a job and writes the complete stream to `transport`.
@@ -245,5 +259,15 @@ mod tests {
             error,
             PlotterError::Transport(message) if message.contains("mock transport failure")
         ));
+    }
+
+    #[test]
+    fn chunks_keep_a_header_and_one_polyline_each() {
+        let job = CutJob::new(vec![square(), square()], CutterSettings::new(80, 100));
+        let chunks = encode_job_chunks(&CAMM1_CM24, &job).expect("square job should encode");
+
+        assert_eq!(chunks.len(), 3);
+        assert_eq!(chunks[0], "IN;SP1;!FS80;VS10;PA;");
+        assert_eq!(chunks.concat(), encode_job(&CAMM1_CM24, &job).unwrap());
     }
 }
