@@ -16,9 +16,7 @@ use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2}
 
 use crate::canvas_cache::{CanvasTextureCache, clamped_tile_doc_rect};
 use crate::icons::draw_brush_preview;
-use crate::panels::options_bar::{
-    ToolOptions, show_exposure_modes, show_filter_brush_modes, show_size_hardness,
-};
+use crate::panels::options_bar::{ToolOptions, show_exposure_modes, show_filter_brush_modes};
 use crate::theme::{
     CS6_BORDER, CS6_CANVAS_BG, CS6_GUIDE_CYAN, CS6_PANEL_BG, CS6_TEXT, CS6_TEXT_MUTED,
 };
@@ -278,20 +276,6 @@ fn brush_hud_title(tool: ToolId, opts: &ToolOptions) -> &'static str {
     }
 }
 
-fn brush_hud_diameter(tool: ToolId, opts: &ToolOptions) -> f32 {
-    match tool {
-        ToolId::Brush => opts.brush.diameter,
-        ToolId::Pencil => opts.pencil.diameter,
-        ToolId::Eraser => opts.eraser.diameter,
-        ToolId::BackgroundEraser => opts.background_eraser.diameter,
-        ToolId::CloneStamp => opts.clone_stamp.diameter,
-        ToolId::SpotHealing => opts.healing.diameter,
-        ToolId::BlurSharpen => opts.filter_brush.diameter,
-        ToolId::DodgeBurn => opts.dodge_burn.diameter,
-        _ => 0.0,
-    }
-}
-
 fn show_percent_slider(ui: &mut egui::Ui, label: &str, value: &mut f32, min: f32) -> bool {
     show_percent_slider_range(ui, label, value, min, 100.0)
 }
@@ -320,13 +304,70 @@ fn show_percent_slider_range(
     }
 }
 
+/// Photoshop-style size row: an editable value aligned right, with the slider directly below it.
+fn show_brush_hud_size(ui: &mut egui::Ui, diameter: &mut f32) -> bool {
+    ui.horizontal(|ui| {
+        ui.label("Size:");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_sized(
+                vec2(72.0, 20.0),
+                egui::DragValue::new(diameter)
+                    .range(1.0..=500.0)
+                    .speed(0.5)
+                    .fixed_decimals(0)
+                    .suffix(" px"),
+            );
+        });
+    });
+    ui.spacing_mut().slider_width = ui.available_width().clamp(160.0, 260.0);
+    ui.add(
+        egui::Slider::new(diameter, 1.0..=500.0)
+            .logarithmic(true)
+            .show_value(false),
+    )
+    .changed()
+}
+
+/// Photoshop-style hardness row with the same value-plus-slider pairing as size.
+fn show_brush_hud_hardness(ui: &mut egui::Ui, hardness: &mut f32) -> bool {
+    let mut percent = *hardness * 100.0;
+    ui.horizontal(|ui| {
+        ui.label("Hardness:");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_sized(
+                vec2(72.0, 20.0),
+                egui::DragValue::new(&mut percent)
+                    .range(0.0..=100.0)
+                    .speed(0.5)
+                    .fixed_decimals(0)
+                    .suffix("%"),
+            );
+        });
+    });
+    ui.spacing_mut().slider_width = ui.available_width().clamp(160.0, 260.0);
+    let changed = ui
+        .add(egui::Slider::new(&mut percent, 0.0..=100.0).show_value(false))
+        .changed();
+    if changed {
+        *hardness = percent / 100.0;
+    }
+    changed
+}
+
+fn show_brush_hud_size_hardness(ui: &mut egui::Ui, diameter: &mut f32, hardness: &mut f32) -> bool {
+    let mut changed = show_brush_hud_size(ui, diameter);
+    ui.add_space(4.0);
+    changed |= show_brush_hud_hardness(ui, hardness);
+    changed
+}
+
 fn show_brush_hud_preset_cell(
     ui: &mut egui::Ui,
     name: &str,
     settings: BrushSettings,
     selected: bool,
 ) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(36.0, 34.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(40.0, 36.0), Sense::click());
     let fill = if selected {
         Color32::from_rgb(52, 52, 52)
     } else {
@@ -345,7 +386,7 @@ fn show_brush_hud_preset_cell(
         .clicked()
 }
 
-fn show_brush_hud_presets(ui: &mut egui::Ui, opts: &mut ToolOptions) {
+fn show_brush_hud_presets(ui: &mut egui::Ui, opts: &mut ToolOptions) -> bool {
     let current = opts.brush_preset_name.clone();
     let custom = opts.custom_brushes.clone();
     let mut chosen: Option<(String, BrushSettings)> = None;
@@ -402,7 +443,9 @@ fn show_brush_hud_presets(ui: &mut egui::Ui, opts: &mut ToolOptions) {
     if let Some((name, settings)) = chosen {
         opts.brush = settings;
         opts.brush_preset_name = name;
-        ui.close();
+        true
+    } else {
+        false
     }
 }
 
@@ -478,13 +521,10 @@ fn show_brush_hud_live_preview(ui: &mut egui::Ui, settings: BrushSettings) {
 }
 
 fn show_brush_hud(ui: &mut egui::Ui, tool: ToolId, opts: &mut ToolOptions) {
-    ui.set_min_width(288.0);
-    ui.spacing_mut().slider_width = 168.0;
+    ui.set_min_width(300.0);
 
     ui.horizontal(|ui| {
         ui.strong(brush_hud_title(tool, opts));
-        ui.separator();
-        ui.weak(format!("{:.0} px", brush_hud_diameter(tool, opts)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             show_brush_hud_live_preview(ui, brush_hud_preview_settings(tool, opts));
         });
@@ -492,30 +532,27 @@ fn show_brush_hud(ui: &mut egui::Ui, tool: ToolId, opts: &mut ToolOptions) {
     ui.separator();
 
     if tool == ToolId::Brush {
-        show_brush_hud_presets(ui, opts);
+        let mut changed =
+            show_brush_hud_size_hardness(ui, &mut opts.brush.diameter, &mut opts.brush.hardness);
         ui.separator();
+        if show_brush_hud_presets(ui, opts) {
+            ui.close();
+            return;
+        }
+        ui.separator();
+        changed |= show_percent_slider(ui, "Opacity", &mut opts.brush.opacity, 1.0);
+        changed |= show_percent_slider(ui, "Flow", &mut opts.brush.flow, 1.0);
+        changed |= show_percent_slider_range(ui, "Spacing", &mut opts.brush.spacing, 1.0, 200.0);
+        if changed {
+            opts.brush_preset_name = "Custom".to_string();
+        }
+        return;
     }
 
     match tool {
-        ToolId::Brush => {
-            let mut changed =
-                show_size_hardness(ui, &mut opts.brush.diameter, &mut opts.brush.hardness);
-            changed |= show_percent_slider(ui, "Opacity", &mut opts.brush.opacity, 1.0);
-            changed |= show_percent_slider(ui, "Flow", &mut opts.brush.flow, 1.0);
-            changed |=
-                show_percent_slider_range(ui, "Spacing", &mut opts.brush.spacing, 1.0, 200.0);
-            if changed {
-                opts.brush_preset_name = "Custom".to_string();
-            }
-        }
         ToolId::Pencil => {
-            ui.label("Size:");
-            ui.add(
-                egui::DragValue::new(&mut opts.pencil.diameter)
-                    .range(1.0..=500.0)
-                    .speed(0.5)
-                    .suffix(" px"),
-            );
+            show_brush_hud_size(ui, &mut opts.pencil.diameter);
+            ui.separator();
             show_percent_slider(ui, "Opacity", &mut opts.pencil.opacity, 1.0);
         }
         ToolId::Eraser => {
@@ -525,58 +562,66 @@ fn show_brush_hud(ui: &mut egui::Ui, tool: ToolId, opts: &mut ToolOptions) {
                 ui.selectable_value(&mut opts.eraser.mode, EraserMode::Block, "Block");
             });
             if opts.eraser.mode == EraserMode::Brush {
-                show_size_hardness(ui, &mut opts.eraser.diameter, &mut opts.eraser.hardness);
-            } else {
-                ui.label("Size:");
-                ui.add(
-                    egui::DragValue::new(&mut opts.eraser.diameter)
-                        .range(1.0..=500.0)
-                        .speed(0.5)
-                        .suffix(" px"),
+                show_brush_hud_size_hardness(
+                    ui,
+                    &mut opts.eraser.diameter,
+                    &mut opts.eraser.hardness,
                 );
+            } else {
+                show_brush_hud_size(ui, &mut opts.eraser.diameter);
             }
+            ui.separator();
             show_percent_slider(ui, "Opacity", &mut opts.eraser.opacity, 1.0);
         }
         ToolId::BackgroundEraser => {
-            show_size_hardness(
+            show_brush_hud_size_hardness(
                 ui,
                 &mut opts.background_eraser.diameter,
                 &mut opts.background_eraser.hardness,
             );
+            ui.separator();
             show_percent_slider(ui, "Opacity", &mut opts.background_eraser.opacity, 1.0);
         }
         ToolId::CloneStamp => {
-            show_size_hardness(
+            show_brush_hud_size_hardness(
                 ui,
                 &mut opts.clone_stamp.diameter,
                 &mut opts.clone_stamp.hardness,
             );
+            ui.separator();
             show_percent_slider(ui, "Opacity", &mut opts.clone_stamp.opacity, 1.0);
         }
         ToolId::SpotHealing => {
-            show_size_hardness(ui, &mut opts.healing.diameter, &mut opts.healing.hardness);
+            show_brush_hud_size_hardness(
+                ui,
+                &mut opts.healing.diameter,
+                &mut opts.healing.hardness,
+            );
+            ui.separator();
             show_percent_slider(ui, "Opacity", &mut opts.healing.opacity, 1.0);
         }
         ToolId::BlurSharpen => {
             ui.horizontal(|ui| {
                 show_filter_brush_modes(ui, &mut opts.filter_brush.mode);
             });
-            show_size_hardness(
+            show_brush_hud_size_hardness(
                 ui,
                 &mut opts.filter_brush.diameter,
                 &mut opts.filter_brush.hardness,
             );
+            ui.separator();
             show_percent_slider(ui, "Strength", &mut opts.filter_brush.strength, 1.0);
         }
         ToolId::DodgeBurn => {
             ui.horizontal(|ui| {
                 show_exposure_modes(ui, &mut opts.dodge_burn.mode);
             });
-            show_size_hardness(
+            show_brush_hud_size_hardness(
                 ui,
                 &mut opts.dodge_burn.diameter,
                 &mut opts.dodge_burn.hardness,
             );
+            ui.separator();
             show_percent_slider(ui, "Exposure", &mut opts.dodge_burn.exposure, 1.0);
         }
         _ => {}
