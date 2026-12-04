@@ -6,4 +6,5 @@ license.workspace = true
 
 [dependencies]
 editor-core = { path = "../editor-core" }
+serde.workspace = true
 serial2.workspace = true

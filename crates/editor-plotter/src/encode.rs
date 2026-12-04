@@ -14,6 +14,8 @@ pub struct CutJob {
     pub polylines: Vec<Polyline>,
     /// Force and speed for this job.
     pub settings: CutterSettings,
+    /// Number of times each path is cut.
+    pub passes: u8,
 }
 
 impl CutJob {
@@ -22,7 +24,14 @@ impl CutJob {
         Self {
             polylines,
             settings,
+            passes: 1,
         }
+    }
+
+    /// Sets the number of times each path is cut.
+    pub fn with_passes(mut self, passes: u8) -> Self {
+        self.passes = passes.clamp(1, 10);
+        self
     }
 }
 
@@ -51,13 +60,16 @@ pub fn encode_job_chunks(
     let speed_cm_s = validate_speed(profile, job.settings.speed_mm_s)?;
 
     let header = format!("IN;SP1;!FS{};VS{};PA;", job.settings.force_gf, speed_cm_s);
-    let mut chunks = Vec::with_capacity(job.polylines.len() + 1);
+    let passes = job.passes.clamp(1, 10) as usize;
+    let mut chunks = Vec::with_capacity(job.polylines.len().saturating_mul(passes) + 1);
     chunks.push(header);
 
-    for polyline in &job.polylines {
-        let mut chunk = String::new();
-        encode_polyline(profile, polyline, &mut chunk)?;
-        chunks.push(chunk);
+    for _ in 0..passes {
+        for polyline in &job.polylines {
+            let mut chunk = String::new();
+            encode_polyline(profile, polyline, &mut chunk)?;
+            chunks.push(chunk);
+        }
     }
 
     Ok(chunks)

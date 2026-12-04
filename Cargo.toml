@@ -5,6 +5,10 @@ members = [
     "crates/editor-app",
     "crates/editor-plotter",
     "crates/photobear-cli",
+    "CutBear/cutbear-ui",
+    "CutBear/cutbear-app",
+    "CutBear/cutbear-core",
+    "CutBear/cutbear-cli",
 ]
 
 [workspace.package]

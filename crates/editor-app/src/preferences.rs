@@ -4,8 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use editor_core::{ColorRgba8, DEFAULT_HISTORY_LIMIT, ExportOptions, FillToolMode, ToolId};
+use editor_plotter::{CAMM1_CM24, CUSTOM_CUTTER_ID, CustomCutter, cutter_profile};
 use serde::{Deserialize, Serialize};
 
+use crate::panels::cutbear::{CutJobPreset, CutUnits};
 use crate::panels::options_bar::ToolOptions;
 use crate::panels::right_dock::{BotDockTab, MidDockTab, TopDockTab};
 use crate::shortcuts::{ShortcutAction, ShortcutBinding, ShortcutSettings};
@@ -42,6 +44,8 @@ const MAX_WINDOW_SIDE: u32 = 16_384;
 const MAX_RECENT_COLORS: usize = 12;
 /// Upper bound on user-saved export recipes.
 const MAX_EXPORT_RECIPES: usize = 32;
+/// Upper bound on saved CutBear repeat jobs.
+const MAX_CUT_JOBS: usize = 32;
 
 /// Settings-file revision, used to migrate defaults that changed between releases.
 const SETTINGS_REVISION: u32 = 2;
@@ -102,6 +106,14 @@ pub struct Preferences {
     reopen_last_session: bool,
     /// User overrides for the rebindable command shortcuts.
     shortcuts: ShortcutSettings,
+    /// Stable id of the cutter selected in CutBear.
+    cut_profile_id: String,
+    /// User-edited limits and connection settings for the custom cutter.
+    custom_cutter: CustomCutter,
+    /// Display units used by CutBear's linear controls.
+    cut_units: CutUnits,
+    /// Named CutBear layouts saved for repeat cuts.
+    cut_jobs: Vec<CutJobPreset>,
     creative: CreativeDefaults,
     settings_revision: u32,
 }
@@ -126,6 +138,10 @@ impl Default for Preferences {
             last_folder: None,
             reopen_last_session: false,
             shortcuts: ShortcutSettings::default(),
+            cut_profile_id: CAMM1_CM24.id.to_string(),
+            custom_cutter: CustomCutter::default(),
+            cut_units: CutUnits::Millimeters,
+            cut_jobs: Vec::new(),
             creative: CreativeDefaults::default(),
             settings_revision: SETTINGS_REVISION,
         }
@@ -279,6 +295,80 @@ impl Preferences {
     #[inline]
     pub fn dock_tabs(&self) -> (TopDockTab, MidDockTab, BotDockTab) {
         (self.dock_top_tab, self.dock_mid_tab, self.dock_bot_tab)
+    }
+
+    #[inline]
+    pub fn cut_profile_id(&self) -> &str {
+        &self.cut_profile_id
+    }
+
+    /// Stores a built-in or custom cutter id. Unknown ids fall back to the CM-24.
+    pub fn set_cut_profile_id(&mut self, id: &str) -> bool {
+        let id = if id == CUSTOM_CUTTER_ID {
+            CUSTOM_CUTTER_ID
+        } else {
+            cutter_profile(id).unwrap_or(&CAMM1_CM24).id
+        };
+        let changed = id != self.cut_profile_id;
+        self.cut_profile_id.clear();
+        self.cut_profile_id.push_str(id);
+        changed
+    }
+
+    #[inline]
+    pub fn custom_cutter(&self) -> &CustomCutter {
+        &self.custom_cutter
+    }
+
+    /// Stores sanitized custom cutter settings.
+    pub fn set_custom_cutter(&mut self, mut custom: CustomCutter) -> bool {
+        custom.sanitize();
+        let changed = custom != self.custom_cutter;
+        self.custom_cutter = custom;
+        changed
+    }
+
+    #[inline]
+    pub fn cut_units(&self) -> CutUnits {
+        self.cut_units
+    }
+
+    pub fn set_cut_units(&mut self, units: CutUnits) -> bool {
+        let changed = units != self.cut_units;
+        self.cut_units = units;
+        changed
+    }
+
+    #[inline]
+    pub fn cut_jobs(&self) -> &[CutJobPreset] {
+        &self.cut_jobs
+    }
+
+    /// Stores named repeat jobs, trimming names and keeping the newest entry
+    /// for a repeated name.
+    pub fn set_cut_jobs(&mut self, jobs: &[CutJobPreset]) -> bool {
+        let mut normalized: Vec<CutJobPreset> = Vec::new();
+        for job in jobs {
+            let name = job.name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let mut job = job.clone();
+            job.name = name.to_string();
+            if let Some(existing) = normalized
+                .iter_mut()
+                .find(|existing| existing.name.eq_ignore_ascii_case(name))
+            {
+                *existing = job;
+            } else if normalized.len() < MAX_CUT_JOBS {
+                normalized.push(job);
+            }
+        }
+        if normalized == self.cut_jobs {
+            return false;
+        }
+        self.cut_jobs = normalized;
+        true
     }
 
     pub fn set_dock_tabs(&mut self, top: TopDockTab, mid: MidDockTab, bot: BotDockTab) -> bool {
@@ -584,6 +674,24 @@ impl Preferences {
                         prefs.dock_bot_tab = tab;
                     }
                 }
+                "cut_profile_id" => {
+                    prefs.set_cut_profile_id(value);
+                }
+                "custom_cutter" => {
+                    if let Ok(custom) = serde_json::from_str(value) {
+                        prefs.set_custom_cutter(custom);
+                    }
+                }
+                "cut_units" => {
+                    if let Some(units) = CutUnits::from_key(value) {
+                        prefs.cut_units = units;
+                    }
+                }
+                "cut_jobs" => {
+                    if let Ok(jobs) = serde_json::from_str::<Vec<CutJobPreset>>(value) {
+                        prefs.set_cut_jobs(&jobs);
+                    }
+                }
                 "window_size" => {
                     if let Some(size) = parse_window_size(value) {
                         prefs.set_window_size(size);
@@ -646,6 +754,16 @@ impl Preferences {
             self.dock_mid_tab.key(),
             self.dock_bot_tab.key()
         ));
+        out.push_str(&format!("cut_profile_id={}\n", self.cut_profile_id));
+        if let Ok(custom) = serde_json::to_string(&self.custom_cutter) {
+            out.push_str(&format!("custom_cutter={custom}\n"));
+        }
+        out.push_str(&format!("cut_units={}\n", self.cut_units.key()));
+        if !self.cut_jobs.is_empty()
+            && let Ok(jobs) = serde_json::to_string(&self.cut_jobs)
+        {
+            out.push_str(&format!("cut_jobs={jobs}\n"));
+        }
         if let Some((width, height)) = self.window_size {
             out.push_str(&format!("window_size={width}x{height}\n"));
         }
@@ -742,6 +860,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cut_units_and_saved_jobs_round_trip() {
+        let mut prefs = Preferences::default();
+        assert!(prefs.set_cut_units(CutUnits::Inches));
+        let job = CutJobPreset {
+            name: "Stickers".to_string(),
+            profile_id: CAMM1_CM24.id.to_string(),
+            layout: editor_plotter::CutLayout::default(),
+            settings: editor_plotter::CutterSettings::new(80, 100),
+            vinyl_width_mm: 610.0,
+            vinyl_length_mm: 3_000.0,
+            lock_cut_ratio: true,
+            production: cutbear_core::ProductionSettings::default(),
+            material_id: String::new(),
+        };
+        assert!(prefs.set_cut_jobs(std::slice::from_ref(&job)));
+        let restored = Preferences::from_conf(&prefs.to_conf());
+        assert_eq!(restored, prefs);
+        assert_eq!(restored.cut_units(), CutUnits::Inches);
+        assert_eq!(restored.cut_jobs()[0].name, "Stickers");
+        assert!(restored.cut_jobs()[0].lock_cut_ratio);
+    }
+
+    #[test]
     fn conf_round_trips_and_falls_back_to_defaults() {
         let prefs = Preferences {
             history_states: 250,
@@ -833,6 +974,80 @@ mod tests {
             Preferences::from_conf(&text).history_memory_bytes() / (1024 * 1024),
             MAX_HISTORY_MEMORY_MB
         );
+    }
+
+    #[test]
+    fn cutter_profile_preference_round_trips_and_rejects_unknown_ids() {
+        let mut prefs = Preferences::default();
+        assert_eq!(prefs.cut_profile_id(), CAMM1_CM24.id);
+        assert!(prefs.set_cut_profile_id(editor_plotter::CAMM1_GX24.id));
+        assert_eq!(prefs.cut_profile_id(), editor_plotter::CAMM1_GX24.id);
+
+        let text = prefs.to_conf();
+        assert!(text.contains("cut_profile_id=roland-camm1-gx24"), "{text}");
+        assert_eq!(
+            Preferences::from_conf(&text).cut_profile_id(),
+            editor_plotter::CAMM1_GX24.id
+        );
+
+        assert!(prefs.set_cut_profile_id(CUSTOM_CUTTER_ID));
+        assert_eq!(prefs.cut_profile_id(), CUSTOM_CUTTER_ID);
+        assert!(prefs.set_cut_profile_id("unknown-cutter"));
+        assert_eq!(prefs.cut_profile_id(), CAMM1_CM24.id);
+        assert!(!prefs.set_cut_profile_id("unknown-cutter"));
+    }
+
+    #[test]
+    fn custom_cutter_settings_round_trip_and_sanitize() {
+        let mut prefs = Preferences::default();
+        assert!(prefs.set_cut_profile_id(CUSTOM_CUTTER_ID));
+
+        let custom = CustomCutter {
+            limits: editor_plotter::CutterLimits {
+                units_per_mm: 20,
+                max_media_width_mm: 320.0,
+                max_media_length_mm: 1_200.0,
+                min_force_gf: 40,
+                max_force_gf: 160,
+                max_speed_mm_s: 300,
+                default_force_gf: 90,
+                default_speed_mm_s: 50,
+            },
+            serial: editor_plotter::SerialConfig {
+                baud_rate: 19_200,
+                parity: editor_plotter::SerialParity::Even,
+                stop_bits: 2,
+                flow_control: editor_plotter::SerialFlowControl::XonXoff,
+                ..editor_plotter::CM24_SERIAL_CONFIG
+            },
+        };
+        assert!(prefs.set_custom_cutter(custom));
+
+        let text = prefs.to_conf();
+        assert!(text.contains("cut_profile_id=custom-cutter"), "{text}");
+        assert!(text.contains("custom_cutter={"), "{text}");
+        let loaded = Preferences::from_conf(&text);
+        assert_eq!(loaded.cut_profile_id(), CUSTOM_CUTTER_ID);
+        assert_eq!(loaded.custom_cutter(), &custom);
+
+        let partial = Preferences::from_conf("custom_cutter={\"units_per_mm\":20}\n");
+        assert_eq!(partial.custom_cutter().units_per_mm, 20);
+        assert_eq!(
+            partial.custom_cutter().serial.baud_rate,
+            editor_plotter::CM24_SERIAL_CONFIG.baud_rate
+        );
+
+        let invalid = CustomCutter {
+            limits: editor_plotter::CutterLimits {
+                max_media_width_mm: f32::NAN,
+                units_per_mm: 0,
+                ..editor_plotter::CutterLimits::default()
+            },
+            ..CustomCutter::default()
+        };
+        assert!(prefs.set_custom_cutter(invalid));
+        assert_eq!(prefs.custom_cutter().max_media_width_mm, 584.0);
+        assert_eq!(prefs.custom_cutter().units_per_mm, 1);
     }
 
     #[test]

@@ -4,12 +4,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use serial2::{CharSize, FlowControl, Parity, SerialPort, Settings, StopBits};
 
 use crate::transport::Transport;
 
 /// Parity setting for a serial connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SerialParity {
     /// No parity bit.
     None,
@@ -20,7 +21,7 @@ pub enum SerialParity {
 }
 
 /// Flow-control setting for a serial connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SerialFlowControl {
     /// No flow control.
     None,
@@ -31,12 +32,13 @@ pub enum SerialFlowControl {
 }
 
 /// Serial settings used to open a cutter connection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+///
+/// The native transport always uses 8 data bits; the baud rate, parity, stop
+/// bits, flow control, and write timeout are configurable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SerialConfig {
     /// Baud rate in bits per second.
     pub baud_rate: u32,
-    /// Number of data bits. The current transport supports 8.
-    pub data_bits: u8,
     /// Parity mode.
     pub parity: SerialParity,
     /// Number of stop bits, one or two.
@@ -48,10 +50,15 @@ pub struct SerialConfig {
     pub write_timeout: Duration,
 }
 
-/// The CAMM-1 CM-24 connection settings from the machine's driver.
+/// Shared serial defaults for the built-in CAMM-1 profiles.
+///
+/// Source: the Roland CAMM-1 CM-12/CM-24 User's Manual R3, section 3-2, sets
+/// all factory DIP switches to OFF: 9600 baud, no parity, 8 data bits, and one
+/// stop bit. The GX-24 Reference Guide's serial menu defaults are the same
+/// 9600/8/1/NONE values with H-WIRE handshaking. RTS/CTS is the hardware
+/// flow-control mode used for the manuals' hardwire handshake.
 pub const CM24_SERIAL_CONFIG: SerialConfig = SerialConfig {
     baud_rate: 9600,
-    data_bits: 8,
     parity: SerialParity::None,
     stop_bits: 1,
     flow_control: SerialFlowControl::RtsCts,
@@ -114,9 +121,6 @@ impl SerialConfig {
         if self.baud_rate == 0 {
             return Err(invalid_input("serial baud rate must be greater than zero"));
         }
-        if self.data_bits != 8 {
-            return Err(invalid_input("only 8 data bits are supported"));
-        }
         if !(1..=2).contains(&self.stop_bits) {
             return Err(invalid_input("serial stop bits must be one or two"));
         }
@@ -152,7 +156,6 @@ mod tests {
     #[test]
     fn cm24_defaults_are_9600_8n1_with_hardware_flow() {
         assert_eq!(CM24_SERIAL_CONFIG.baud_rate, 9600);
-        assert_eq!(CM24_SERIAL_CONFIG.data_bits, 8);
         assert_eq!(CM24_SERIAL_CONFIG.parity, SerialParity::None);
         assert_eq!(CM24_SERIAL_CONFIG.stop_bits, 1);
         assert_eq!(CM24_SERIAL_CONFIG.flow_control, SerialFlowControl::RtsCts);
@@ -160,9 +163,9 @@ mod tests {
     }
 
     #[test]
-    fn open_rejects_unsupported_data_bits_before_opening_the_port() {
+    fn open_rejects_invalid_stop_bits_before_opening_the_port() {
         let config = SerialConfig {
-            data_bits: 7,
+            stop_bits: 3,
             ..CM24_SERIAL_CONFIG
         };
 

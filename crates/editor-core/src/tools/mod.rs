@@ -154,6 +154,9 @@ pub struct CropSettings {
     /// Straighten angle in degrees. Positive values rotate the image clockwise around the crop
     /// center before the crop rectangle is extracted.
     pub angle: f32,
+    /// Keep the exact crop width and height proportional when either one changes.
+    #[serde(default)]
+    pub lock_ratio: bool,
 }
 
 impl Default for CropSettings {
@@ -163,6 +166,7 @@ impl Default for CropSettings {
             delete_cropped_pixels: true,
             target_size: None,
             angle: 0.0,
+            lock_ratio: false,
         }
     }
 }

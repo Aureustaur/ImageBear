@@ -12,6 +12,7 @@ use editor_core::{
     VectorSubpath, apply_gradient, apply_paint_bucket, apply_patch_tool, magnetic_snap_point,
     translate_layer_tree,
 };
+use editor_plotter::Polyline;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Vec2, pos2, vec2};
 
 use crate::canvas_cache::{CanvasTextureCache, clamped_tile_doc_rect};
@@ -1122,6 +1123,7 @@ impl ViewportState {
         opts: &mut ToolOptions,
         space_held: bool,
         status_message: &mut Option<String>,
+        cut_overlay: Option<&[Polyline]>,
     ) -> ViewportAction {
         let full_rect = ui.available_rect_before_wrap();
         ui.painter().rect_filled(full_rect, 0.0, CS6_CANVAS_BG);
@@ -1317,8 +1319,12 @@ impl ViewportState {
                     }
                     self.refresh_free_transform_preview(doc);
                 } else {
-                    let mod_sel_op =
-                        effective_selection_op(shift_held, alt_held, opts.selection_op);
+                    let mod_sel_op = selection_op_for_modifiers(
+                        shift_held,
+                        alt_held,
+                        cmd_held,
+                        opts.selection_op,
+                    );
                     self.update_text_editing(ui, doc, active_tool);
                     self.handle_tool_frame(
                         doc,
@@ -1529,6 +1535,11 @@ impl ViewportState {
                     }
                 }
             }
+        }
+
+        // The actual cutter path, in document coordinates, while CutBear is open.
+        if let Some(polylines) = cut_overlay {
+            draw_cut_preview(&canvas_painter, self, canvas_rect, polylines);
         }
 
         // Animated Marching Ants overlay for active selection.
@@ -4033,12 +4044,85 @@ fn draw_anchor_and_handles(
 }
 
 #[inline]
-fn effective_selection_op(shift: bool, alt: bool, fallback: SelectionOp) -> SelectionOp {
-    match (shift, alt) {
+fn effective_selection_op(shift: bool, subtract: bool, fallback: SelectionOp) -> SelectionOp {
+    match (shift, subtract) {
         (true, true) => SelectionOp::Intersect,
         (true, false) => SelectionOp::Add,
         (false, true) => SelectionOp::Subtract,
         (false, false) => fallback,
+    }
+}
+
+#[inline]
+fn selection_op_for_modifiers(
+    shift: bool,
+    alt: bool,
+    command: bool,
+    fallback: SelectionOp,
+) -> SelectionOp {
+    effective_selection_op(shift, alt || command, fallback)
+}
+
+fn draw_cut_preview(
+    painter: &egui::Painter,
+    viewport: &ViewportState,
+    canvas_rect: Rect,
+    polylines: &[Polyline],
+) {
+    let underlay = Stroke::new(3.0, Color32::from_black_alpha(150));
+    let stroke = Stroke::new(1.3, Color32::from_rgb(255, 186, 70));
+    let mut drawn = 0usize;
+    for polyline in polylines {
+        let mut previous = None;
+        for point in &polyline.points {
+            let screen = viewport.doc_to_screen(canvas_rect, pos2(point.x, point.y));
+            if let Some(previous) = previous {
+                painter.line_segment([previous, screen], underlay);
+                painter.line_segment([previous, screen], stroke);
+                drawn += 1;
+                if drawn >= 20_000 {
+                    return;
+                }
+            }
+            previous = Some(screen);
+        }
+        if polyline.closed
+            && let (Some(first), Some(last)) = (polyline.points.first(), polyline.points.last())
+        {
+            let first = viewport.doc_to_screen(canvas_rect, pos2(first.x, first.y));
+            let last = viewport.doc_to_screen(canvas_rect, pos2(last.x, last.y));
+            painter.line_segment([last, first], underlay);
+            painter.line_segment([last, first], stroke);
+            drawn += 1;
+            if drawn >= 20_000 {
+                return;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod selection_modifier_tests {
+    use super::*;
+
+    #[test]
+    fn shift_adds_control_subtracts_and_both_intersect() {
+        assert_eq!(
+            selection_op_for_modifiers(true, false, false, SelectionOp::Replace),
+            SelectionOp::Add
+        );
+        assert_eq!(
+            selection_op_for_modifiers(false, false, true, SelectionOp::Replace),
+            SelectionOp::Subtract
+        );
+        assert_eq!(
+            selection_op_for_modifiers(true, false, true, SelectionOp::Replace),
+            SelectionOp::Intersect
+        );
+        assert_eq!(
+            selection_op_for_modifiers(false, true, false, SelectionOp::Replace),
+            SelectionOp::Subtract
+        );
     }
 }
 

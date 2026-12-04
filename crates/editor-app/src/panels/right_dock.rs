@@ -1,17 +1,21 @@
 //! CS6 Essentials 3-Pane Tabbed Right Dock (Color|Swatches, Adjustments|Styles,
 //! Layers|History|Navigator|Channels|Paths) plus the collapsible vertical Mini Icon Rail.
 
+use std::path::PathBuf;
+
 use editor_core::document::{LayerAlign, LayerDistribute, LayerSelectionMode};
 use editor_core::{
     AdjustmentOp, BevelEmbossStyle, BlendMode, CanvasDoc, ColorOverlayStyle, ColorRgba8,
     DropShadowStyle, Layer, LayerId, LayerKind, LayerStyles, OuterGlowStyle, PaintTarget,
     SavedPath, SavedSelection, StrokeStyle, VectorContent,
 };
+use editor_plotter::{CutJob, CutterProfile};
 use egui::{Color32, CornerRadius, Pos2, Rect, Sense, Stroke, pos2, vec2};
 
 use crate::canvas_cache::ThumbnailCache;
 use crate::icons::{UiIcon, draw_ui_icon, icon_button};
 use crate::panels::color_panel::{ColorPanelState, show_color_tab, show_swatches_tab};
+use crate::panels::cutbear::{CutBearAction, CutBearState, show_cutbear_panel};
 use crate::preferences::{
     MAX_HISTORY_MEMORY_MB, MAX_HISTORY_STATES, MIN_HISTORY_MEMORY_MB, MIN_HISTORY_STATES,
 };
@@ -79,6 +83,15 @@ pub enum BotDockTab {
     Paths,
 }
 
+/// Which workspace the right dock is showing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RightDockMode {
+    /// The CS6 Essentials color, adjustments, styles, and layers panes.
+    Essentials,
+    /// The CutBear cutter workspace.
+    CutBear,
+}
+
 impl BotDockTab {
     pub const fn key(self) -> &'static str {
         match self {
@@ -104,6 +117,17 @@ impl BotDockTab {
 
 pub enum RightDockAction {
     None,
+    StartCut {
+        port: PathBuf,
+        profile: CutterProfile,
+        job: CutJob,
+    },
+    CancelCut,
+    CancelCutBatch,
+    OpenInCutBear,
+    SelectCutArea,
+    SelectCutArtwork,
+    ClearCutSelection,
     HistoryStatesChanged(usize),
     HistoryMemoryChanged(usize),
     AlignSelected(LayerAlign),
@@ -142,6 +166,7 @@ pub struct PathsPanelState {
 }
 
 pub struct RightDockState {
+    pub mode: RightDockMode,
     pub top_tab: TopDockTab,
     pub mid_tab: MidDockTab,
     pub bot_tab: BotDockTab,
@@ -149,11 +174,13 @@ pub struct RightDockState {
     pub layers_ui: LayersPanelState,
     pub channels_ui: ChannelsPanelState,
     pub paths_ui: PathsPanelState,
+    pub cutbear: CutBearState,
 }
 
 impl Default for RightDockState {
     fn default() -> Self {
         Self {
+            mode: RightDockMode::Essentials,
             top_tab: TopDockTab::Color,
             mid_tab: MidDockTab::Adjustments,
             bot_tab: BotDockTab::Layers,
@@ -161,6 +188,7 @@ impl Default for RightDockState {
             layers_ui: LayersPanelState::default(),
             channels_ui: ChannelsPanelState::default(),
             paths_ui: PathsPanelState::default(),
+            cutbear: CutBearState::default(),
         }
     }
 }
@@ -222,15 +250,17 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
         }
         ui.separator();
 
+        let essentials = state.mode == RightDockMode::Essentials;
         if icon_button(
             ui,
             UiIcon::ColorIcon,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.top_tab, TopDockTab::Color),
+            *dock_open && essentials && matches!(state.top_tab, TopDockTab::Color),
             "Color & Swatches",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.top_tab = TopDockTab::Color;
             *dock_open = true;
         }
@@ -238,11 +268,12 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
             ui,
             UiIcon::AdjBrightness,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.mid_tab, MidDockTab::Adjustments),
+            *dock_open && essentials && matches!(state.mid_tab, MidDockTab::Adjustments),
             "Adjustments",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.mid_tab = MidDockTab::Adjustments;
             *dock_open = true;
         }
@@ -250,11 +281,12 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
             ui,
             UiIcon::AddMask,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.mid_tab, MidDockTab::Mask),
+            *dock_open && essentials && matches!(state.mid_tab, MidDockTab::Mask),
             "Masks",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.mid_tab = MidDockTab::Mask;
             *dock_open = true;
         }
@@ -262,11 +294,12 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
             ui,
             UiIcon::StylesIcon,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.mid_tab, MidDockTab::Styles),
+            *dock_open && essentials && matches!(state.mid_tab, MidDockTab::Styles),
             "Layer Styles Presets",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.mid_tab = MidDockTab::Styles;
             *dock_open = true;
         }
@@ -275,11 +308,12 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
             ui,
             UiIcon::LayerRaster,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.bot_tab, BotDockTab::Layers),
+            *dock_open && essentials && matches!(state.bot_tab, BotDockTab::Layers),
             "Layers Panel",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.bot_tab = BotDockTab::Layers;
             *dock_open = true;
         }
@@ -287,11 +321,12 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
             ui,
             UiIcon::HistoryIcon,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.bot_tab, BotDockTab::History),
+            *dock_open && essentials && matches!(state.bot_tab, BotDockTab::History),
             "History Panel",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.bot_tab = BotDockTab::History;
             *dock_open = true;
         }
@@ -299,11 +334,12 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
             ui,
             UiIcon::NavigatorIcon,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.bot_tab, BotDockTab::Navigator),
+            *dock_open && essentials && matches!(state.bot_tab, BotDockTab::Navigator),
             "Navigator Panel",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.bot_tab = BotDockTab::Navigator;
             *dock_open = true;
         }
@@ -311,11 +347,12 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
             ui,
             UiIcon::ChannelsIcon,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.bot_tab, BotDockTab::Channels),
+            *dock_open && essentials && matches!(state.bot_tab, BotDockTab::Channels),
             "Channels Panel",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.bot_tab = BotDockTab::Channels;
             *dock_open = true;
         }
@@ -323,12 +360,26 @@ pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_o
             ui,
             UiIcon::PathsIcon,
             vec2(26.0, 26.0),
-            *dock_open && matches!(state.bot_tab, BotDockTab::Paths),
+            *dock_open && essentials && matches!(state.bot_tab, BotDockTab::Paths),
             "Paths Panel",
         )
         .clicked()
         {
+            state.mode = RightDockMode::Essentials;
             state.bot_tab = BotDockTab::Paths;
+            *dock_open = true;
+        }
+        ui.separator();
+        if icon_button(
+            ui,
+            UiIcon::Scissors,
+            vec2(26.0, 26.0),
+            *dock_open && state.mode == RightDockMode::CutBear,
+            "CutBear cutter workspace",
+        )
+        .clicked()
+        {
+            state.mode = RightDockMode::CutBear;
             *dock_open = true;
         }
     });
@@ -444,6 +495,9 @@ enum ContextCmd {
     StartRename(LayerId, String),
 }
 
+// The dock is data-in/action-out; the document, viewport, thumbnails, and session context are
+// distinct inputs, so bundling them would only add a wrapper with no behaviour.
+#[allow(clippy::too_many_arguments)]
 pub fn show_right_dock(
     ui: &mut egui::Ui,
     doc: &mut CanvasDoc,
@@ -452,7 +506,27 @@ pub fn show_right_dock(
     state: &mut RightDockState,
     recent_colors: &mut Vec<ColorRgba8>,
     has_style_clipboard: bool,
+    tab_id: u64,
 ) -> RightDockAction {
+    if state.mode == RightDockMode::CutBear {
+        return match show_cutbear_panel(ui, doc, tab_id, &mut state.cutbear) {
+            CutBearAction::None => RightDockAction::None,
+            CutBearAction::Send { port, profile, job } => {
+                RightDockAction::StartCut { port, profile, job }
+            }
+            CutBearAction::Cancel => RightDockAction::CancelCut,
+            CutBearAction::CancelBatch => RightDockAction::CancelCutBatch,
+            CutBearAction::SelectArea => RightDockAction::SelectCutArea,
+            CutBearAction::SelectArtwork => RightDockAction::SelectCutArtwork,
+            CutBearAction::ClearSelection => RightDockAction::ClearCutSelection,
+            CutBearAction::OpenInCutBear => RightDockAction::OpenInCutBear,
+            CutBearAction::ShowEssentials => {
+                state.mode = RightDockMode::Essentials;
+                RightDockAction::None
+            }
+        };
+    }
+
     let mut action = RightDockAction::None;
 
     // 1. Top Pane: Color | Swatches (always visible like CS6)

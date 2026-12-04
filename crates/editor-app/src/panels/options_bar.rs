@@ -496,28 +496,50 @@ pub fn show_options_bar(
                 ui.separator();
                 let mut size_w = opts.crop.target_size.map_or(0, |(w, _)| w);
                 let mut size_h = opts.crop.target_size.map_or(0, |(_, h)| h);
-                let mut sized = false;
-                sized |= ui
+                let ratio = opts
+                    .crop
+                    .target_size
+                    .filter(|(w, h)| *w > 0 && *h > 0)
+                    .map(|(w, h)| w as f32 / h as f32)
+                    .or_else(|| opts.crop.aspect.ratio())
+                    .or_else(|| {
+                        viewport
+                            .crop_rect
+                            .map(|rect| rect.w.max(1) as f32 / rect.h.max(1) as f32)
+                    })
+                    .unwrap_or_else(|| doc.width.max(1) as f32 / doc.height.max(1) as f32);
+                let width_response = ui
                     .add(
                         egui::DragValue::new(&mut size_w)
                             .range(0..=100_000)
                             .speed(1.0)
+                            .update_while_editing(false)
                             .prefix("W ")
                             .suffix(" px"),
                     )
-                    .on_hover_text("Crop width in pixels (0 = free)")
-                    .changed();
+                    .on_hover_text("Crop width in pixels (0 = free)");
                 ui.label("\u{00d7}");
-                sized |= ui
+                let height_response = ui
                     .add(
                         egui::DragValue::new(&mut size_h)
                             .range(0..=100_000)
                             .speed(1.0)
+                            .update_while_editing(false)
                             .prefix("H ")
                             .suffix(" px"),
                     )
-                    .on_hover_text("Crop height in pixels (0 = free)")
-                    .changed();
+                    .on_hover_text("Crop height in pixels (0 = free)");
+                let sized = width_response.changed() || height_response.changed();
+                if opts.crop.lock_ratio {
+                    if width_response.changed() && !height_response.changed() && size_w > 0 {
+                        size_h = ((size_w as f32 / ratio).round() as u32).clamp(1, 100_000);
+                    } else if height_response.changed() && !width_response.changed() && size_h > 0 {
+                        size_w = ((size_h as f32 * ratio).round() as u32).clamp(1, 100_000);
+                    }
+                }
+                ui.checkbox(&mut opts.crop.lock_ratio, "Lock ratio").on_hover_text(
+                    "Keep the crop width and height proportional when either one changes",
+                );
                 if sized {
                     opts.crop.target_size = if size_w > 0 && size_h > 0 {
                         Some((size_w, size_h))

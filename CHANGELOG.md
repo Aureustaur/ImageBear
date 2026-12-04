@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A pure-Rust `cutbear-core` production layer shared by PhotoBear, the standalone CutBear app, and the new headless `cutbear-cli`. It owns path cleanup, blade offset and overcut, inside-out ordering, weeding boxes and easy-weed split lines, material presets, preflight, multi-pass output, and HP-GL/GP-GL/DMPL encoders without depending on egui.
+- A standalone `cutbear-app` shell split from the shared `cutbear-ui` panel, with the same production and preflight controls as PhotoBear and an HP-GL export action.
+- Standalone CutBear project creation with a name, physical width and height, and millimetre or inch units, plus Add Artwork import that fits SVG, PDF, DXF, and image files into the current project.
+- Standalone CutBear archives for Linux, Windows, and macOS, built and published alongside PhotoBear with the desktop app, CLI, README, license, and SHA-256 checksum files.
+- A `cutbear-cli` with `inspect`, `preflight`, `encode`, `send`, `materials`, and `protocols` commands. `send` supports serial ports, TCP/IP plotters, and local CUPS raw queues, and both `encode` and `send` refuse jobs with blocking preflight errors.
+- CutBear preflight reports duplicate paths, tiny features, zero-length paths, open contours, self-intersections, and geometry outside the selected media before sending.
+- CutBear production controls for material presets, pass count, blade offset, overcut, cleanup, inside-out ordering, and weeding boxes or split lines. Blocking preflight errors disable Send.
+- Material starting points for cast vinyl, calendered vinyl, heat-transfer vinyl, reflective sheeting, and mask film.
+- CutBear PDF and DXF import. PDF paths are flattened from page content streams, including Flate-compressed streams, with warnings for text, images, forms, clipping, rotation, and unsupported filters. DXF reads LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC, ELLIPSE, and SPLINE entities, converts declared units to millimetres, and reports unsupported entities instead of dropping them.
+- Automatic CutBear tiling for artwork larger than the cutter media, with overlapping sheet panels, registration crosses, numbered sheet navigation, and a direct send action for the selected sheet.
+- An operator-confirmed batch queue for tiled sheets, with per-sheet status, retry for a failed sheet, and a cancel that stops the rest of the queue.
+- Direct cutting of imported SVG layers, preserving curves, holes, multiple subpaths, and layer and group transforms. Unsupported SVG features such as text, clip paths, masks, filters, and embedded images are reported as warnings instead of being dropped silently.
+- CutBear cuts click-selected artwork across all visible layers by default, so Shift-clicking pieces on different layers no longer requires switching Cut Source to Selection outline.
+- A CutBear machine menu with built-in Roland CAMM-1 CM-12, CM-24, and GX-24 profiles. Selecting a model applies its force and speed defaults, media limits, and serial settings, and the choice is remembered between sessions.
+- A Custom cutter option for machines that accept the current CAMM-GL output, with editable cut area, units per millimetre, force and speed limits and defaults, and serial settings. The configuration and selected machine are saved in preferences.
+
 ## [1.0.1] - 2026-12-03
 
 ### Added

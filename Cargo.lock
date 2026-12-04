@@ -791,6 +791,49 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
+name = "cutbear-app"
+version = "0.1.0"
+dependencies = [
+ "cutbear-core",
+ "cutbear-ui",
+ "editor-core",
+ "editor-plotter",
+ "eframe",
+ "egui",
+ "rfd",
+]
+
+[[package]]
+name = "cutbear-cli"
+version = "0.1.0"
+dependencies = [
+ "cutbear-core",
+ "editor-core",
+ "editor-plotter",
+]
+
+[[package]]
+name = "cutbear-core"
+version = "0.1.0"
+dependencies = [
+ "editor-core",
+ "editor-plotter",
+ "flate2",
+ "serde",
+]
+
+[[package]]
+name = "cutbear-ui"
+version = "0.1.0"
+dependencies = [
+ "cutbear-core",
+ "editor-core",
+ "editor-plotter",
+ "egui",
+ "serde",
+]
+
+[[package]]
 name = "data-url"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -869,7 +912,10 @@ dependencies = [
 name = "editor-app"
 version = "1.0.1"
 dependencies = [
+ "cutbear-core",
+ "cutbear-ui",
  "editor-core",
+ "editor-plotter",
  "eframe",
  "egui",
  "rfd",
@@ -900,6 +946,7 @@ name = "editor-plotter"
 version = "1.0.1"
 dependencies = [
  "editor-core",
+ "serde",
  "serial2",
 ]
 

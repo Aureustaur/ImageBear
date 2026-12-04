@@ -84,6 +84,7 @@ pub use transform::{
     resize_rgba8, solve_homography, transform_raster_layer, translate_layer_tree,
 };
 pub use vector::{
-    Affine2D, AnchorPoint, StrokeCap, StrokeJoin, VectorContent, VectorFill, VectorLayer,
-    VectorPath, VectorStroke, VectorSubpath, path_to_selection_mask, sample_vector_path_points,
+    Affine2D, AnchorPoint, StrokeCap, StrokeJoin, SvgCutFeature, SvgCutGeometry, VectorContent,
+    VectorFill, VectorLayer, VectorPath, VectorStroke, VectorSubpath, path_to_selection_mask,
+    sample_vector_path_points, svg_cut_geometry,
 };
