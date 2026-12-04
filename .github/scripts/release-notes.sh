@@ -73,6 +73,9 @@ fi
     | awk 'NF >= 2 { print $2 "\t" $1 }' \
     | LC_ALL=C sort \
     | while IFS=$'\t' read -r asset checksum; do
+        asset="${asset#\*}"
+        asset="${asset%$'\r'}"
+        checksum="${checksum%$'\r'}"
         if ! printf '%s' "$checksum" | grep -Eq '^[0-9a-f]{64}$'; then
           echo "Invalid SHA-256 for ${asset}: ${checksum}" >&2
           exit 1
