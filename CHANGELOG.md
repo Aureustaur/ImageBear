@@ -5,6 +5,15 @@ All notable changes to **PhotoBear** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-04
+
+### Changed
+
+- Formalized `editor-core` as a versioned engine contract with dedicated `editor-core-v*` tags and a published compatibility matrix.
+- Added mirrored SVG, PDF, DXF, PSD, and RPSD compatibility fixtures shared with CutBear.
+- Added an upgrade note for users moving from the combined PhotoBear 1.1.0 release to the separated applications.
+- Hardened CI with dependency, license, and vulnerability checks; added Dependabot updates and release provenance.
+
 ## [1.2.0] - 2026-12-04
 
 ### Changed
@@ -93,6 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only by design: no generative AI, cloud APIs, accounts, telemetry, or network client.
 - File parsers, RPSD archive extraction, recovery snapshots, and atomic save paths are the primary security surfaces. See [SECURITY.md](SECURITY.md).
 
+[1.2.1]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.1
 [1.2.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.0
 [1.1.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.1.0
 [1.0.1]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.1

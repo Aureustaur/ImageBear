@@ -1,0 +1,44 @@
+#define MyAppName "PhotoBear"
+#define MyAppVersion "@VERSION@"
+#define MyAppPublisher "Aureus K'Tharr"
+#define MyAppURL "https://github.com/morganlowe/PhotoBear"
+#define MyAppExeName "photobear.exe"
+
+[Setup]
+AppId={{6F0C4C7E-6F6B-4A8D-9E7A-6B0C1B0C7A11}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+AppPublisherURL={#MyAppURL}
+SupportURL={#MyAppURL}/issues
+DefaultDirName={autopf}\PhotoBear
+DefaultGroupName=PhotoBear
+DisableProgramGroupPage=yes
+OutputDir=..\release
+OutputBaseFilename=photobear-windows-x86_64-setup
+SetupIconFile=photobear.ico
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+CloseApplications=yes
+UninstallDisplayIcon={app}\{#MyAppExeName}
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+
+[Files]
+Source: "..\target\release\photobear.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\PhotoBear"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\PhotoBear"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch PhotoBear"; Flags: nowait postinstall skipifsilent

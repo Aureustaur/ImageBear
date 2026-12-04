@@ -1,0 +1,57 @@
+name: Engine Release
+
+on:
+  push:
+    tags: ["editor-core-v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Verify engine
+        run: |
+          cargo fmt --all -- --check
+          cargo test -p photobear-editor-core --locked
+
+      - name: Package standalone engine crate
+        run: cargo package -p photobear-editor-core --locked
+
+      - name: Checksum standalone engine crate
+        run: (cd target/package && sha256sum *.crate > SHA256SUMS.txt)
+
+      - name: Attest engine crate provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: target/package/*.crate
+
+      - name: Publish engine release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          name: editor-core ${{ github.ref_name }}
+          body: |
+            Standalone `photobear-editor-core` crate for PhotoBear and CutBear.
+
+            This release is the engine compatibility target for the matching
+            CutBear release. The crate retains the `editor_core` library name
+            so existing consumers keep their imports.
+
+            Verify the source archive with the published checksum.
+          files: |
+            target/package/*.crate
+            target/package/SHA256SUMS.txt

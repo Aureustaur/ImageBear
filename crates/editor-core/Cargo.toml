@@ -1,8 +1,17 @@
 [package]
-name = "editor-core"
+name = "photobear-editor-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Document engine for PhotoBear and CutBear: raster tiles, vectors, PSD/RPSD, filters, and text."
+repository = "https://github.com/morganlowe/PhotoBear"
+documentation = "https://github.com/morganlowe/PhotoBear/blob/main/COMPATIBILITY.md"
+keywords = ["image", "editor", "vector", "psd", "rpsd"]
+categories = ["graphics", "multimedia::images"]
+
+[lib]
+name = "editor_core"
+path = "src/lib.rs"
 
 [dependencies]
 rayon.workspace = true

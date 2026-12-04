@@ -867,32 +867,15 @@ dependencies = [
 
 [[package]]
 name = "editor-app"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
- "editor-core",
  "eframe",
  "egui",
+ "photobear-editor-core",
  "rfd",
  "serde",
  "serde_json",
  "winit",
-]
-
-[[package]]
-name = "editor-core"
-version = "1.2.0"
-dependencies = [
- "cosmic-text",
- "fast_image_resize",
- "flate2",
- "gif",
- "image",
- "nalgebra",
- "rayon",
- "resvg",
- "serde",
- "serde_json",
- "zip",
 ]
 
 [[package]]
@@ -2746,9 +2729,26 @@ dependencies = [
 
 [[package]]
 name = "photobear-cli"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
- "editor-core",
+ "photobear-editor-core",
+]
+
+[[package]]
+name = "photobear-editor-core"
+version = "1.2.1"
+dependencies = [
+ "cosmic-text",
+ "fast_image_resize",
+ "flate2",
+ "gif",
+ "image",
+ "nalgebra",
+ "rayon",
+ "resvg",
+ "serde",
+ "serde_json",
+ "zip",
 ]
 
 [[package]]

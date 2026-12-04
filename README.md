@@ -6,7 +6,7 @@
 
   **A local-first, CS6-style raster and vector photo editor built in Rust**
 
-  [![Version: v1.2.0](https://img.shields.io/badge/Version-v1.2.0-success.svg)](https://github.com/morganlowe/PhotoBear/releases)
+  [![Version: v1.2.1](https://img.shields.io/badge/Version-v1.2.1-success.svg)](https://github.com/morganlowe/PhotoBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
   [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS-orange.svg)](#install)
   [![Stack: Rust | egui](https://img.shields.io/badge/Stack-Rust_%7C_egui-red.svg)](#architecture)
@@ -16,7 +16,7 @@
 
   ---
 
-  [Why PhotoBear](#why-photobear) - [Features](#features) - [Formats](#supported-formats) - [Install](#install) - [Build](#build-from-source) - [CLI](#command-line) - [Architecture](#architecture) - [Shortcuts](#keyboard-shortcuts) - [License](#license)
+  [Why PhotoBear](#why-photobear) - [Features](#features) - [Formats](#supported-formats) - [Install](#install) - [Build](#build-from-source) - [CLI](#command-line) - [Architecture](#architecture) - [Compatibility](COMPATIBILITY.md) - [Shortcuts](#keyboard-shortcuts) - [License](#license)
 </div>
 
 ---
@@ -28,6 +28,27 @@ dependencies.
 
 PhotoBear is designed for local ownership: no generative AI, no cloud APIs, no accounts, no
 upload step, and no telemetry. Open a file, edit it, save it, and keep it on your machine.
+
+## Which App Do I Need?
+
+| Goal | Application |
+| :--- | :--- |
+| Edit photos, composites, vectors, text, and animation | **PhotoBear** |
+| Cut vinyl, make signs, or send jobs to a plotter | **CutBear** |
+| Edit a design and then cut it | Install both; save an RPSD or PSD in PhotoBear, then open it in CutBear |
+
+PhotoBear and CutBear are separate downloads with separate release notes. CutBear is the
+local-first cutter application and CLI at [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear).
+
+## Upgrading from PhotoBear 1.1.0
+
+PhotoBear 1.1.0 bundled the cutter workspace. Starting with PhotoBear 1.2.0, photo editing
+and vinyl cutting are separate downloads. Install CutBear from its
+[releases page](https://github.com/morganlowe/CutBear/releases) if you need cutter features.
+
+Your layered RPSD and PSD files remain compatible. Open them in PhotoBear to edit, or in
+CutBear to cut their vector, text, and raster layers. No project conversion is required;
+only the application download has moved.
 
 ## Why PhotoBear?
 
@@ -85,11 +106,14 @@ Download the latest build from the [Releases page](https://github.com/morganlowe
 
 | Platform | Asset | Run |
 | :--- | :--- | :--- |
+| Linux x86_64 | `photobear-linux-amd64.deb` | `sudo apt install ./photobear-linux-amd64.deb` |
 | Linux x86_64 | `photobear-linux-x86_64.tar.gz` | Extract, then run `./photobear/photobear` |
+| Windows x86_64 | `photobear-windows-x86_64-setup.exe` | Run the installer |
 | Windows x86_64 | `photobear-windows-x86_64.zip` | Extract, then run `photobear.exe` |
-| macOS Apple Silicon | `photobear-macos-aarch64.zip` | Extract, then run `photobear` |
+| macOS Apple Silicon | `photobear-macos-aarch64.zip` | Extract `PhotoBear.app` and drag it to Applications |
 
-The release archives contain the desktop application. Build from source to get the headless CLI.
+The macOS build is unsigned, so the first launch may require right-clicking the app and choosing
+Open. The release archives contain the desktop application. Build from source to get the headless CLI.
 
 ### Linux Desktop Integration
 
