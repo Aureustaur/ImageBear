@@ -5,7 +5,7 @@ All notable changes to **PhotoBear** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-04
 
 ### Added
 
@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CutBear cuts click-selected artwork across all visible layers by default, so Shift-clicking pieces on different layers no longer requires switching Cut Source to Selection outline.
 - A CutBear machine menu with built-in Roland CAMM-1 CM-12, CM-24, and GX-24 profiles. Selecting a model applies its force and speed defaults, media limits, and serial settings, and the choice is remembered between sessions.
 - A Custom cutter option for machines that accept the current CAMM-GL output, with editable cut area, units per millimetre, force and speed limits and defaults, and serial settings. The configuration and selected machine are saved in preferences.
+
+### Changed
+
+- The cutter job and profile model now lives in `cutbear-core`. `editor-plotter` consumes it and re-exports the existing types, so PhotoBear keeps its current APIs while CutBear no longer depends on PhotoBear's plotter crate.
+- The release workflow now runs the formatting and quality gates before packaging and publishes structured notes with a short summary, categorized changes, verification, a SHA-256 asset table, and a compare link.
 
 ## [1.0.1] - 2026-12-03
 
@@ -73,6 +78,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only by design: no generative AI, cloud APIs, accounts, telemetry, or network client.
 - File parsers, RPSD archive extraction, recovery snapshots, and atomic save paths are the primary security surfaces. See [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/morganlowe/PhotoBear/compare/v1.0.1...HEAD
+[1.1.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.1.0
 [1.0.1]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.1
 [1.0.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.0

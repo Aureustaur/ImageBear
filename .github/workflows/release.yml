@@ -11,7 +11,35 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install windowing dependencies (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
+            libxrandr-dev libxi-dev libgl1-mesa-dev
+
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+
+      - name: Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Quality gate
+        run: make gate
+
   build:
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -118,12 +146,24 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
           merge-multiple: true
 
+      - name: Generate structured release notes
+        shell: bash
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: bash .github/scripts/release-notes.sh "${{ github.ref_name }}" artifacts release-notes.md
+
       - uses: softprops/action-gh-release@v2
         with:
+          name: PhotoBear ${{ github.ref_name }}
+          body_path: release-notes.md
           files: artifacts/*
-          generate_release_notes: true

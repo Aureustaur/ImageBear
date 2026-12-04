@@ -6,7 +6,7 @@
 
   **A local-first, CS6-style raster and vector photo editor built in Rust**
 
-  [![Version: v1.0.1](https://img.shields.io/badge/Version-v1.0.1-success.svg)](https://github.com/morganlowe/PhotoBear/releases)
+  [![Version: v1.1.0](https://img.shields.io/badge/Version-v1.1.0-success.svg)](https://github.com/morganlowe/PhotoBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
   [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS-orange.svg)](#install)
   [![Stack: Rust | egui](https://img.shields.io/badge/Stack-Rust_%7C_egui-red.svg)](#architecture)

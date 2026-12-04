@@ -2,33 +2,9 @@
 
 use editor_core::{Affine2D, AnchorPoint, VectorPath};
 
-/// A point in the output space of the flattening transform.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Point {
-    /// Horizontal coordinate.
-    pub x: f32,
-    /// Vertical coordinate.
-    pub y: f32,
-}
-
-impl Point {
-    /// Creates a point.
-    pub const fn new(x: f32, y: f32) -> Self {
-        Self { x, y }
-    }
-}
-
-/// One open or closed cuttable polyline.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Polyline {
-    /// Vertices in drawing order.
-    pub points: Vec<Point>,
-    /// Whether the encoder should close the loop back to the first point.
-    pub closed: bool,
-}
+pub use cutbear_core::{Point, Polyline};
 
 const MAX_DEPTH: u8 = 16;
-const POINT_EPSILON: f32 = 1.0e-4;
 
 /// Flattens every subpath in `path` into polylines.
 ///
@@ -64,7 +40,7 @@ pub fn flatten_path(path: &VectorPath, transform: Affine2D, tolerance: f32) -> V
 
         if subpath.closed
             && points.len() > 1
-            && approx_eq(points[0], *points.last().expect("polyline is not empty"))
+            && points[0].approx_eq(*points.last().expect("polyline is not empty"))
         {
             points.pop();
         }
@@ -92,7 +68,7 @@ fn flatten_segment(
     let p2 = to_point(transform.transform_point(b.handle_in));
     let p3 = to_point(transform.transform_point(b.pos));
 
-    if points_approx_eq(p1, p0) && points_approx_eq(p2, p3) {
+    if p1.approx_eq(p0) && p2.approx_eq(p3) {
         push_unique(out, p3);
         return;
     }
@@ -148,19 +124,8 @@ fn to_point(value: [f32; 2]) -> Point {
     Point::new(value[0], value[1])
 }
 
-fn points_approx_eq(a: Point, b: Point) -> bool {
-    (a.x - b.x).abs() <= POINT_EPSILON && (a.y - b.y).abs() <= POINT_EPSILON
-}
-
-pub(crate) fn approx_eq(a: Point, b: Point) -> bool {
-    points_approx_eq(a, b)
-}
-
 fn push_unique(points: &mut Vec<Point>, point: Point) {
-    if points
-        .last()
-        .is_none_or(|last| !points_approx_eq(*last, point))
-    {
+    if points.last().is_none_or(|last| !last.approx_eq(point)) {
         points.push(point);
     }
 }

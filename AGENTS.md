@@ -14,3 +14,8 @@
 - **Push and publish a written release page.** Commit the release on `main`, create an annotated tag (`git tag -a vX.Y.Z -m "PhotoBear vX.Y.Z"`), and push both `main` and the tag to `origin`. Never force-push or move an already published tag; advance to the next patch version for follow-up fixes.
 - **Verify automation and assets.** Confirm the CI and Release workflows finish successfully, and inspect the GitHub Release page to confirm every platform archive was uploaded.
 - **Release notes are structured and zero-emoji.** Use a clear title, a short summary, categorized changes, a verification note, an asset table with SHA-256 checksums, and a compare link.
+
+## 3. Commit Attribution Policy
+
+- All commits must use the repository owner's authorship only.
+- Never add Codebuff as a co-author or contributor, and never include a "Generated with Codebuff" line, `Co-Authored-By: Codebuff`, or any similar generated-with attribution in a commit message.
