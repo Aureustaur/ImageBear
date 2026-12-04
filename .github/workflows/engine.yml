@@ -18,6 +18,14 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
+      - name: Verify engine tag version
+        id: version
+        run: |
+          version="$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "photobear-editor-core") | .version')"
+          test "${GITHUB_REF_NAME}" = "editor-core-v${version}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt
@@ -43,7 +51,7 @@ jobs:
       - name: Publish engine release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          name: editor-core ${{ github.ref_name }}
+          name: editor-core ${{ steps.version.outputs.version }}
           body: |
             Standalone `photobear-editor-core` crate for PhotoBear and CutBear.
 

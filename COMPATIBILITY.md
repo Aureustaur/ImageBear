@@ -59,7 +59,7 @@ gh attestation verify cutbear-linux-x86_64.tar.gz --repo morganlowe/CutBear
 
 1. Confirm the new `editor-core-vX.Y.Z` tag exists and its source checks pass.
 2. Change the tag in CutBear's workspace `Cargo.toml`.
-3. Run `cargo update -p editor-core --precise <rev>` if Cargo has not refreshed
-   the git source, then run `cargo fmt --all -- --check` and `make gate`.
+3. Run `cargo update -p photobear-editor-core` if Cargo has not refreshed the
+   git source, then run `cargo fmt --all -- --check` and `make gate`.
 4. Run the compatibility fixture tests.
 5. Record the new row in the release matrix and in `CHANGELOG.md`.
