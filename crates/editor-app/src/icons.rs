@@ -52,7 +52,6 @@ pub enum UiIcon {
     NavigatorIcon,
     ChannelsIcon,
     PathsIcon,
-    Scissors,
     ColorIcon,
     StylesIcon,
 }
@@ -835,13 +834,6 @@ pub fn draw_ui_icon(painter: &egui::Painter, rect: Rect, icon: UiIcon, color: Co
             for p in pts {
                 painter.rect_filled(Rect::from_center_size(p, vec2(3.0, 3.0)), 0.0, color);
             }
-        }
-        UiIcon::Scissors => {
-            painter.circle_stroke(pt(r, 0.28, 0.28), r.width() * 0.13, s);
-            painter.circle_stroke(pt(r, 0.28, 0.72), r.width() * 0.13, s);
-            painter.line_segment([pt(r, 0.40, 0.36), pt(r, 0.86, 0.64)], s);
-            painter.line_segment([pt(r, 0.40, 0.64), pt(r, 0.86, 0.36)], s);
-            painter.circle_filled(pt(r, 0.62, 0.50), 2.0, color);
         }
         UiIcon::ColorIcon => {
             painter.circle_filled(

@@ -53,6 +53,7 @@ lead="$(awk '
   /^### / { in_section = 1; next }
   in_section && /^- / { sub(/^- /, ""); print; exit }
 ' "$changes")"
+lead="$(printf '%s' "$lead" | sed -E 's/\[([^]]+)\]\([^)]*\)/\1/g')"
 lead="${lead%%.*}"
 summary="This release contains ${total} categorized changes."
 if [ -n "$lead" ]; then
@@ -109,7 +110,7 @@ compare_url="https://github.com/${repo}/compare/${compare_base}...${tag}"
   printf -- '- `cargo fmt --all -- --check` passed for the tagged commit.\n'
   printf -- '- `make gate` passed (Clippy with warnings denied and the full offline test suite).\n'
   printf -- '- `cargo build --release --locked` completed on Linux, Windows, and macOS.\n'
-  printf -- '- `cutbear --help` and `cutbear-cli --help` smoke checks passed on all three platforms.\n\n'
+  printf -- '- Platform archives were assembled and checksummed on all three platforms.\n\n'
   printf '## Assets\n\n'
   cat "$asset_table"
   printf '\nSHA-256 manifests are also published as `SHA256SUMS-*.txt` files.\n\n'

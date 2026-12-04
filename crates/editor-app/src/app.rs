@@ -11,12 +11,7 @@ use editor_core::{
     AdjustmentOp, CanvasDoc, ColorRgba8, ExportFormat, FilterOp, HealingMode, ImageClipboard,
     LayerStyles, PaintTarget, PasteMode, SelectionOp, ToolId, apply_adjustment_commit,
     apply_filter_commit, decode_image_bytes_rgba, encode_png_rgba8, import_svg_layer_from_file,
-    load_image_file, load_psd_file, load_rpsd_file, open_svg_file, write_file_atomic,
-    write_rpsd_bytes,
-};
-use editor_plotter::{
-    CUSTOM_CUTTER_ID, CustomCutter, CutJob, CutterProfile, SerialTransport, cutter_profile,
-    spawn_job,
+    load_image_file, load_psd_file, load_rpsd_file, open_svg_file,
 };
 use egui::{Color32, CornerRadius, Key, Modifiers, Stroke};
 
@@ -33,7 +28,7 @@ use crate::panels::menu_bar::{MenuAction, show_menu_bar};
 use crate::panels::options_bar::{OptionsBarAction, ToolOptions, show_options_bar};
 use crate::panels::preferences::{PreferencesDialog, show_preferences_modal};
 use crate::panels::right_dock::{
-    RightDockAction, RightDockMode, RightDockState, show_mini_dock_rail, show_right_dock,
+    RightDockAction, RightDockState, show_mini_dock_rail, show_right_dock,
 };
 use crate::panels::save_for_web::{SaveForWebDialog, show_save_for_web_modal};
 use crate::panels::timeline::{TimelineState, show_timeline_panel};
@@ -375,10 +370,6 @@ pub struct PhotoBearApp {
     /// Last laid-out tab strip rect, so file drops can tell "new tab" from "place as layer".
     tab_bar_rect: egui::Rect,
     active_tool: ToolId,
-    /// Tool active before CutBear took over the canvas, restored when it closes.
-    tool_before_cutbear: Option<ToolId>,
-    /// Whether the CutBear tool handoff has already happened for this visit.
-    cutbear_tool_active: bool,
     tool_opts: ToolOptions,
     tool_strip_double_col: bool,
     right_dock_open: bool,
@@ -393,8 +384,6 @@ pub struct PhotoBearApp {
     window_size_changed_at: Option<Instant>,
     /// Creative defaults as last written (or loaded), used to detect unsaved edits.
     persisted_creative: CreativeDefaults,
-    /// Custom cutter settings as last written (or loaded), used to detect unsaved edits.
-    persisted_custom: CustomCutter,
     /// When the pending debounced preferences write is due, if one is scheduled.
     autosave_at: Option<Instant>,
     close_guard: CloseGuard,
@@ -499,38 +488,23 @@ impl PhotoBearApp {
         cc.egui_ctx.set_zoom_factor(ui_scale);
 
         let (top_tab, mid_tab, bot_tab) = preferences.dock_tabs();
-        let mut right_dock_state = RightDockState {
+        let right_dock_state = RightDockState {
             top_tab,
             mid_tab,
             bot_tab,
             ..RightDockState::default()
         };
-        right_dock_state
-            .cutbear
-            .set_custom(*preferences.custom_cutter());
-        right_dock_state
-            .cutbear
-            .set_saved_jobs(preferences.cut_jobs().to_vec());
-        right_dock_state.cutbear.set_units(preferences.cut_units());
-        if preferences.cut_profile_id() == CUSTOM_CUTTER_ID {
-            right_dock_state.cutbear.select_custom();
-        } else if let Some(profile) = cutter_profile(preferences.cut_profile_id()) {
-            right_dock_state.cutbear.select_profile(*profile);
-        }
         let app_icon = icon::load_ui_texture(&cc.egui_ctx);
         let (recovery, recovery_prompt) = RecoveryStore::begin_session(recovery_dir());
         let recovery_available = recovery.enabled();
         let recent = RecentFiles::load(recent_files_path());
         let tool_opts = preferences.tool_options().clone();
         let persisted_creative = preferences.creative_defaults().clone();
-        let persisted_custom = *preferences.custom_cutter();
         Self {
             tabs: Vec::new(),
             active_tab: 0,
             tab_bar_rect: egui::Rect::NOTHING,
             active_tool: preferences.active_tool(),
-            tool_before_cutbear: None,
-            cutbear_tool_active: false,
             tool_opts,
             tool_strip_double_col: preferences.tool_strip_double_col(),
             right_dock_open: preferences.right_dock_open(),
@@ -544,7 +518,6 @@ impl PhotoBearApp {
             pending_window_size: None,
             window_size_changed_at: None,
             persisted_creative,
-            persisted_custom,
             autosave_at: None,
             close_guard: CloseGuard::default(),
             recovery,
@@ -835,13 +808,7 @@ impl PhotoBearApp {
     /// collected by `autosave_preferences` instead of writing on every frame.
     fn persist_workspace(&mut self, ctx: &egui::Context) {
         let mut changed = false;
-        // CutBear temporarily borrows the canvas tool; keep the user's normal tool in settings.
-        let saved_tool = if self.cutbear_tool_active {
-            self.tool_before_cutbear.unwrap_or(self.active_tool)
-        } else {
-            self.active_tool
-        };
-        changed |= self.preferences.set_active_tool(saved_tool);
+        changed |= self.preferences.set_active_tool(self.active_tool);
         changed |= self.preferences.set_right_dock_open(self.right_dock_open);
         changed |= self.preferences.set_panels_hidden(self.panels_hidden);
         changed |= self.preferences.set_docks_hidden(self.docks_hidden);
@@ -853,20 +820,6 @@ impl PhotoBearApp {
             self.right_dock_state.mid_tab,
             self.right_dock_state.bot_tab,
         );
-        let cut_profile_id = self.right_dock_state.cutbear.profile().id;
-        changed |= self.preferences.set_cut_profile_id(cut_profile_id);
-        // Custom cutter edits arrive continuously while a control is dragged. Keep the
-        // in-memory value current, but let autosave_preferences debounce the disk write.
-        self.preferences
-            .set_custom_cutter(*self.right_dock_state.cutbear.custom());
-        changed |= self
-            .preferences
-            .set_cut_units(self.right_dock_state.cutbear.units);
-        if self.preferences.cut_jobs() != self.right_dock_state.cutbear.saved_jobs() {
-            let jobs = self.right_dock_state.cutbear.saved_jobs().to_vec();
-            changed |= self.preferences.set_cut_jobs(&jobs);
-        }
-
         // A resize fires continuously; wait for it to settle before touching the settings file.
         if let Some(size) = current_window_size(ctx) {
             if self.preferences.window_size() == Some(size) {
@@ -894,7 +847,6 @@ impl PhotoBearApp {
     fn write_preferences(&mut self) {
         self.preferences.save();
         self.persisted_creative = self.preferences.creative_defaults().clone();
-        self.persisted_custom = *self.preferences.custom_cutter();
         self.autosave_at = None;
     }
 
@@ -933,15 +885,10 @@ impl PhotoBearApp {
     /// at most the last moment of edits instead of everything since the last clean exit.
     fn autosave_preferences(&mut self, ctx: &egui::Context) {
         self.sync_creative_defaults();
-        // Custom cutter edits happen in the right dock; sync them before checking the deadline
-        // so a drag starts the timer in the same frame.
-        self.preferences
-            .set_custom_cutter(*self.right_dock_state.cutbear.custom());
 
         let now = Instant::now();
         let creative_changed = self.preferences.creative_defaults() != &self.persisted_creative;
-        let custom_changed = self.preferences.custom_cutter() != &self.persisted_custom;
-        if creative_changed || custom_changed {
+        if creative_changed {
             // Keep the first deadline so a long drag is still written instead of postponing the
             // save until the user lets go.
             schedule_autosave(&mut self.autosave_at, now);
@@ -1800,11 +1747,6 @@ impl PhotoBearApp {
 
     /// Applies finished background writes and keeps repainting while one is running.
     fn poll_background(&mut self, ctx: &egui::Context) {
-        self.right_dock_state.cutbear.poll();
-        if self.right_dock_state.cutbear.is_running() {
-            ctx.request_repaint_after(Duration::from_millis(50));
-        }
-
         if let Some(job) = self.save_job.as_ref() {
             if let Some(result) = job.poll() {
                 let job = self.save_job.take().expect("checked above");
@@ -1835,64 +1777,6 @@ impl PhotoBearApp {
                 // Edits made during the deferred close were never confirmed.
                 self.close_guard.window_close_approved = false;
                 self.request_quit(ctx);
-            }
-        }
-    }
-
-    /// Gives CutBear the selection tool on entry and restores the previous tool on exit.
-    fn sync_cutbear_tool(&mut self) {
-        let cutbear_active = self.right_dock_state.mode == RightDockMode::CutBear;
-        if cutbear_active && !self.cutbear_tool_active {
-            self.cutbear_tool_active = true;
-            let tab = self.active_tab;
-            self.commit_edit_session(tab);
-            self.tool_before_cutbear = Some(self.active_tool);
-            self.active_tool = ToolId::MagicWand;
-            self.status_message = Some(
-                "CutBear: click artwork to select it; Shift-click adds, Ctrl-click subtracts"
-                    .to_string(),
-            );
-        } else if !cutbear_active && self.cutbear_tool_active {
-            self.cutbear_tool_active = false;
-            if let Some(tool) = self.tool_before_cutbear.take() {
-                self.active_tool = tool;
-            }
-        }
-        if cutbear_active
-            && matches!(
-                self.active_tool,
-                ToolId::Brush | ToolId::Pencil | ToolId::Eraser | ToolId::BackgroundEraser
-            )
-        {
-            self.active_tool = ToolId::MagicWand;
-        }
-    }
-
-    /// Opens the cutter port and starts a cancellable CutBear worker.
-    fn start_cut_job(&mut self, port: PathBuf, profile: CutterProfile, job: CutJob) {
-        if self.right_dock_state.cutbear.is_running() {
-            self.status_message = Some("A cut is already running".to_string());
-            return;
-        }
-        let port_label = port.display().to_string();
-        let transport = match SerialTransport::open(&port, profile.serial) {
-            Ok(transport) => transport,
-            Err(error) => {
-                let message = format!("Could not open {port_label}: {error}");
-                self.right_dock_state.cutbear.set_error(&message);
-                self.status_message = Some(message);
-                return;
-            }
-        };
-        match spawn_job(profile, job, transport) {
-            Ok(handle) => {
-                self.right_dock_state.cutbear.set_job(handle);
-                self.status_message = Some(format!("Sending cut to {port_label}"));
-            }
-            Err(error) => {
-                let message = format!("Could not start cut: {error}");
-                self.right_dock_state.cutbear.set_error(&message);
-                self.status_message = Some(message);
             }
         }
     }
@@ -1994,78 +1878,6 @@ impl PhotoBearApp {
         } else {
             "Select at least three movable layers to distribute".to_string()
         });
-    }
-
-    /// Writes the current document to a temporary RPSD handoff and launches the
-    /// standalone CutBear app with it. The handoff preserves vector, text, and
-    /// raster layers so tracing and layer selection still work on the other side.
-    fn open_current_in_cutbear(&mut self) {
-        let Some(tab) = self.tabs.get(self.active_tab) else {
-            return;
-        };
-        let bytes = match write_rpsd_bytes(&tab.doc) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                self.status_message = Some(format!("CutBear handoff failed: {error}"));
-                return;
-            }
-        };
-        let handoff = std::env::temp_dir().join(format!("photobear-cutbear-{}.rpsd", tab.id));
-        if let Err(error) = write_file_atomic(&handoff, &bytes) {
-            self.status_message = Some(format!("CutBear handoff failed: {error}"));
-            return;
-        }
-        let Some(executable) = Self::find_cutbear_executable() else {
-            self.status_message = Some(
-                "CutBear was not found. Install it beside PhotoBear or set CUTBEAR_BIN."
-                    .to_string(),
-            );
-            return;
-        };
-        match Command::new(&executable).arg(&handoff).spawn() {
-            Ok(_) => {
-                self.status_message = Some(format!("Opened {} in CutBear", tab.doc.name));
-            }
-            Err(error) => {
-                self.status_message = Some(format!(
-                    "Could not launch CutBear at {}: {error}",
-                    executable.display()
-                ));
-            }
-        }
-    }
-
-    /// Finds the standalone CutBear binary: an explicit override, a sibling of
-    /// the PhotoBear executable, or a `cutbear` entry on PATH.
-    fn find_cutbear_executable() -> Option<PathBuf> {
-        if let Some(path) = std::env::var_os("CUTBEAR_BIN") {
-            let path = PathBuf::from(path);
-            if path.is_file() {
-                return Some(path);
-            }
-        }
-        let name = if cfg!(target_os = "windows") {
-            "cutbear.exe"
-        } else {
-            "cutbear"
-        };
-        if let Ok(executable) = std::env::current_exe()
-            && let Some(directory) = executable.parent()
-        {
-            let sibling = directory.join(name);
-            if sibling.is_file() {
-                return Some(sibling);
-            }
-        }
-        if let Some(paths) = std::env::var_os("PATH") {
-            for directory in std::env::split_paths(&paths) {
-                let candidate = directory.join(name);
-                if candidate.is_file() {
-                    return Some(candidate);
-                }
-            }
-        }
-        None
     }
 
     fn export_svg_dialog(&mut self) {
@@ -3783,7 +3595,6 @@ impl eframe::App for PhotoBearApp {
         }
 
         let space_held = self.handle_shortcuts(&ctx);
-        self.sync_cutbear_tool();
         let all_panels_hidden = self.panels_hidden || self.screen_mode == ScreenMode::FullScreen;
         let dock_panels_hidden = all_panels_hidden || self.docks_hidden;
 
@@ -3873,7 +3684,6 @@ impl eframe::App for PhotoBearApp {
             MenuAction::ExportPng => self.export_png_dialog(),
             MenuAction::ExportPdf => self.export_pdf_dialog(),
             MenuAction::ExportSvg => self.export_svg_dialog(),
-            MenuAction::OpenInCutBear => self.open_current_in_cutbear(),
             MenuAction::StartFreeTransform => {
                 let cur = self.cur_mut();
                 cur.viewport.begin_free_transform(&cur.doc);
@@ -4395,18 +4205,11 @@ impl eframe::App for PhotoBearApp {
                         &mut self.right_dock_state,
                         self.preferences.recent_colors_mut(),
                         self.style_clipboard.is_some(),
-                        cur.id,
                     );
                 });
         }
         match dock_action {
             RightDockAction::None => {}
-            RightDockAction::StartCut { port, profile, job } => {
-                self.start_cut_job(port, profile, job)
-            }
-            RightDockAction::CancelCut => self.right_dock_state.cutbear.cancel(),
-            RightDockAction::CancelCutBatch => self.right_dock_state.cutbear.cancel_batch(),
-            RightDockAction::OpenInCutBear => self.open_current_in_cutbear(),
             RightDockAction::HistoryStatesChanged(states) => {
                 let changed = self.preferences.set_history_states(states);
                 let states = self.preferences.history_states();
@@ -4466,45 +4269,10 @@ impl eframe::App for PhotoBearApp {
                     self.filter_dialog = FilterDialog::open_existing(&mut self.cur_mut().doc, lid);
                 }
             }
-            RightDockAction::SelectCutArea => {
-                self.commit_edit_session(self.active_tab);
-                self.active_tool = ToolId::Marquee;
-                self.status_message = Some(
-                    "CutBear: drag on the canvas to select the artwork area to cut".to_string(),
-                );
-            }
-            RightDockAction::SelectCutArtwork => {
-                self.commit_edit_session(self.active_tab);
-                self.active_tool = ToolId::MagicWand;
-                self.status_message = Some(
-                    "CutBear: click artwork to select it; Shift-click adds, Ctrl-click subtracts"
-                        .to_string(),
-                );
-            }
-            RightDockAction::ClearCutSelection => {
-                if self.cur_mut().doc.deselect() {
-                    self.status_message = Some("Cut selection cleared".to_string());
-                }
-            }
         }
-
-        self.sync_cutbear_tool();
 
         // 8. Central Canvas Viewport (must be added LAST in egui 0.37)
         let mut vp_action = ViewportAction::None;
-        let cut_overlay = if self.right_dock_state.mode == RightDockMode::CutBear {
-            if let Some(plan) = self.right_dock_state.cutbear.preview.as_ref() {
-                Some(plan.preview_polylines.as_slice())
-            } else {
-                self.right_dock_state
-                    .cutbear
-                    .tiling
-                    .as_ref()
-                    .map(|tiling| tiling.preview_polylines.as_slice())
-            }
-        } else {
-            None
-        };
         let tabs = &mut self.tabs;
         let active_tab = self.active_tab;
         let tool = self.active_tool;
@@ -4522,7 +4290,6 @@ impl eframe::App for PhotoBearApp {
                     opts,
                     space_held,
                     msg,
-                    cut_overlay,
                 );
             });
 

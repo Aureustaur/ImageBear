@@ -5,6 +5,21 @@ All notable changes to **PhotoBear** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-04
+
+### Changed
+
+- CutBear is now a separate project with its own repository and releases.
+- CutBear moved to [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear) so the editor and cutter can be discovered, downloaded, and versioned independently.
+- PhotoBear releases now contain only the PhotoBear desktop application. CutBear archives are no longer attached to PhotoBear releases.
+- PhotoBear's document engine remains in `editor-core`; CutBear consumes the tagged `v1.1.0` release instead of sharing PhotoBear's workspace.
+
+### Removed
+
+- The embedded CutBear cutter workspace and its right-dock panel.
+- File > Open in CutBear and the temporary RPSD handoff path.
+- The `editor-plotter` crate and the `cutbear-cli` commands from the PhotoBear workspace.
+
 ## [1.1.0] - 2026-12-04
 
 ### Added
@@ -78,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only by design: no generative AI, cloud APIs, accounts, telemetry, or network client.
 - File parsers, RPSD archive extraction, recovery snapshots, and atomic save paths are the primary security surfaces. See [SECURITY.md](SECURITY.md).
 
+[1.2.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.0
 [1.1.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.1.0
 [1.0.1]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.1
 [1.0.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.0

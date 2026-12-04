@@ -46,13 +46,10 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact: photobear-linux-x86_64.tar.gz
-            cutbear_artifact: cutbear-linux-x86_64.tar.gz
           - os: windows-latest
             artifact: photobear-windows-x86_64.zip
-            cutbear_artifact: cutbear-windows-x86_64.zip
           - os: macos-latest
             artifact: photobear-macos-aarch64.zip
-            cutbear_artifact: cutbear-macos-aarch64.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -72,66 +69,41 @@ jobs:
       - name: Build
         run: cargo build --release --locked
 
-      - name: Verify standalone CutBear binaries
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            ./target/release/cutbear.exe --help
-            ./target/release/cutbear-cli.exe --help
-          else
-            ./target/release/cutbear --help
-            ./target/release/cutbear-cli --help
-          fi
-
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          mkdir -p dist/photobear dist/cutbear/assets
+          mkdir -p dist/photobear
           cp target/release/photobear dist/photobear/
           cp packaging/photobear.desktop dist/photobear/
           cp packaging/application-x-photobear.xml dist/photobear/
           cp assets/photobear-icon.png dist/photobear/
           cp README.md LICENSE dist/photobear/
-          cp target/release/cutbear target/release/cutbear-cli dist/cutbear/
-          cp CutBear/README.md LICENSE dist/cutbear/
-          cp CutBear/assets/cutbear-logo.jpg dist/cutbear/assets/
           tar -C dist -czf "${{ matrix.artifact }}" photobear
-          tar -C dist -czf "${{ matrix.cutbear_artifact }}" cutbear
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          mkdir -p dist/photobear dist/cutbear/assets
+          mkdir -p dist/photobear
           cp target/release/photobear.exe dist/photobear/
           cp README.md LICENSE dist/photobear/
-          cp target/release/cutbear.exe target/release/cutbear-cli.exe dist/cutbear/
-          cp CutBear/README.md LICENSE dist/cutbear/
-          cp CutBear/assets/cutbear-logo.jpg dist/cutbear/assets/
           (cd dist && 7z a "../${{ matrix.artifact }}" photobear)
-          (cd dist && 7z a "../${{ matrix.cutbear_artifact }}" cutbear)
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
         run: |
-          mkdir -p dist/photobear dist/cutbear/assets
+          mkdir -p dist/photobear
           cp target/release/photobear dist/photobear/
           cp README.md LICENSE dist/photobear/
-          cp target/release/cutbear target/release/cutbear-cli dist/cutbear/
-          cp CutBear/README.md LICENSE dist/cutbear/
-          cp CutBear/assets/cutbear-logo.jpg dist/cutbear/assets/
           (cd dist && zip -r "../${{ matrix.artifact }}" photobear)
-          (cd dist && zip -r "../${{ matrix.cutbear_artifact }}" cutbear)
 
       - name: Checksums
         shell: bash
         run: |
           if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum "${{ matrix.artifact }}" "${{ matrix.cutbear_artifact }}" \
-              > "SHA256SUMS-${{ matrix.artifact }}.txt"
+            sha256sum "${{ matrix.artifact }}" > "SHA256SUMS-${{ matrix.artifact }}.txt"
           else
-            shasum -a 256 "${{ matrix.artifact }}" "${{ matrix.cutbear_artifact }}" \
-              > "SHA256SUMS-${{ matrix.artifact }}.txt"
+            shasum -a 256 "${{ matrix.artifact }}" > "SHA256SUMS-${{ matrix.artifact }}.txt"
           fi
 
       - uses: actions/upload-artifact@v4
@@ -139,8 +111,7 @@ jobs:
           name: ${{ matrix.artifact }}
           path: |
             ${{ matrix.artifact }}
-            ${{ matrix.cutbear_artifact }}
-            SHA256SUMS-*.txt
+            SHA256SUMS-${{ matrix.artifact }}.txt
 
   publish:
     needs: build

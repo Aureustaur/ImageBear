@@ -18,7 +18,6 @@ pub enum MenuAction {
     OpenRecent(usize),
     SetReopenLastSession(bool),
     PlaceSvg,
-    OpenInCutBear,
     DuplicateDocument,
     CycleScreenMode,
     RepeatLastFilter,
@@ -159,16 +158,6 @@ pub fn show_menu_bar(
             }
             if ui.button("Place SVG as Vector Layer...").clicked() {
                 action = MenuAction::PlaceSvg;
-                ui.close();
-            }
-            if ui
-                .button("Open in CutBear")
-                .on_hover_text(
-                    "Save a handoff copy of this project and open it in the standalone CutBear app",
-                )
-                .clicked()
-            {
-                action = MenuAction::OpenInCutBear;
                 ui.close();
             }
             ui.separator();

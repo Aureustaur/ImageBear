@@ -9,10 +9,7 @@ name = "photobear"
 path = "src/main.rs"
 
 [dependencies]
-cutbear-ui = { path = "../../CutBear/cutbear-ui" }
-cutbear-core = { path = "../../CutBear/cutbear-core" }
 editor-core = { path = "../editor-core" }
-editor-plotter = { path = "../editor-plotter" }
 eframe.workspace = true
 egui.workspace = true
 winit.workspace = true

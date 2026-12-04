@@ -6,7 +6,7 @@
 
   **A local-first, CS6-style raster and vector photo editor built in Rust**
 
-  [![Version: v1.1.0](https://img.shields.io/badge/Version-v1.1.0-success.svg)](https://github.com/morganlowe/PhotoBear/releases)
+  [![Version: v1.2.0](https://img.shields.io/badge/Version-v1.2.0-success.svg)](https://github.com/morganlowe/PhotoBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
   [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS-orange.svg)](#install)
   [![Stack: Rust | egui](https://img.shields.io/badge/Stack-Rust_%7C_egui-red.svg)](#architecture)
@@ -57,8 +57,11 @@ the opposite approach:
 | **Transform** | Free transform with scale, rotate, skew, distort, perspective, flip, crop, rotation, and selection transforms. |
 | **Animation** | Frame timeline, onion skin, frame delays, looping, reverse, frames from layers, and animated GIF/WebP export. |
 | **Workflow** | Multi-document tabs, a three-pane Essentials dock, movable dialogs, history memory limits, background saves, recent files, and crash-recovery snapshots. |
-| **Automation** | A headless `photobear-cli` for conversion, inspection, and resizing, plus a `cutbear-cli` for cutter inspection, preflight, protocol export, and TCP/CUPS sending. |
-| **Cutting** | CutBear cutter workspace with standalone project creation, Add Artwork import, vector path, SVG, PDF, and DXF sources plus selection and raster tracing; production cleanup, blade offset and overcut, material presets, preflight, inside-out ordering, weeding boxes and split lines, copies, tiled oversized artwork, an operator-confirmed sheet batch queue, and HP-GL/GP-GL/DMPL output. |
+| **Automation** | A headless `photobear-cli` for conversion, inspection, and resizing. |
+
+## Related Projects
+
+PhotoBear focuses on raster and vector editing. Sign-vinyl cutting is a separate project with its own releases: [CutBear](https://github.com/morganlowe/CutBear).
 
 ## Supported Formats
 
@@ -74,11 +77,6 @@ PSD support covers layered import and export for the features PhotoBear implemen
 complete implementation of every Adobe-specific PSD feature. RPSD is PhotoBear's native lossless
 layered format and preserves the full document model.
 
-CutBear additionally imports PDF and DXF vector files. PDF import extracts path operators and
-warns about text, images, forms, clipping, and unsupported filters; DXF import supports LINE,
-LWPOLYLINE, POLYLINE, CIRCLE, ARC, ELLIPSE, and SPLINE entities and converts declared drawing
-units to millimetres.
-
 ## Install
 
 ### Prebuilt Releases
@@ -92,19 +90,6 @@ Download the latest build from the [Releases page](https://github.com/morganlowe
 | macOS Apple Silicon | `photobear-macos-aarch64.zip` | Extract, then run `photobear` |
 
 The release archives contain the desktop application. Build from source to get the headless CLI.
-
-### CutBear Standalone
-
-Tagged releases also publish the standalone CutBear cutting workspace and its headless CLI:
-
-| Platform | Asset | Run |
-| :--- | :--- | :--- |
-| Linux x86_64 | `cutbear-linux-x86_64.tar.gz` | Extract, then run `./cutbear/cutbear` |
-| Windows x86_64 | `cutbear-windows-x86_64.zip` | Extract, then run `cutbear.exe` |
-| macOS Apple Silicon | `cutbear-macos-aarch64.zip` | Extract, then run `cutbear` |
-
-The CutBear archives contain `cutbear`, `cutbear-cli`, the CutBear README, and the project
-license. See [CutBear/README.md](CutBear/README.md) for project creation, import, and sending.
 
 ### Linux Desktop Integration
 
@@ -173,18 +158,6 @@ cargo run -p photobear-cli -- convert input.psd output.webp --resize 2048x2048 -
 cargo run -p photobear-cli -- info artwork.rpsd
 ```
 
-CutBear has its own headless commands:
-
-```bash
-cargo run -p cutbear-cli -- inspect artwork.rpsd
-cargo run -p cutbear-cli -- preflight artwork.svg
-cargo run -p cutbear-cli -- encode artwork.svg cut.plt --protocol hpgl --material cast-vinyl
-cargo run -p cutbear-cli -- send artwork.svg --tcp 192.168.1.50:9100
-```
-
-See [CutBear/README.md](CutBear/README.md) for the production pipeline and
-the current standalone scope.
-
 `--resize WxH` fits the image inside the box while preserving aspect ratio. `--filter` accepts
 `lanczos3`, `bicubic`, `bilinear`, or `nearest`. The output format is inferred from the output
 extension. Run `photobear-cli --help` for the complete usage text.
@@ -195,10 +168,6 @@ extension. Run `photobear-cli --help` for the complete usage text.
 crates/editor-core   document graph, tiles, compositing, tools, history, I/O
 crates/editor-app    eframe/egui desktop shell, panels, viewport, preferences
 crates/photobear-cli headless conversion and inspection
-CutBear/cutbear-core pure-Rust cutter geometry, preflight, protocols, transports
-CutBear/cutbear-ui   shared PhotoBear and standalone cutter panel
-CutBear/cutbear-app  standalone CutBear desktop shell
-CutBear/cutbear-cli  headless cutter inspection and sending
 ```
 
 `editor-core` has no `egui`, `eframe`, or `rfd` dependency. The UI is a thin action-dispatch layer

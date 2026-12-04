@@ -38,8 +38,3 @@ jobs:
 
       - name: Release build
         run: cargo build --release
-
-      - name: Verify standalone binaries
-        run: |
-          ./target/release/cutbear --help
-          ./target/release/cutbear-cli --help
