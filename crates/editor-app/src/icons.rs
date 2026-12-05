@@ -1,11 +1,11 @@
-//! Crisp CS6 vector icons for all 19 tools, UI toolbar glyphs, and live brush previews.
+//! Crisp vector icons for all 19 tools, UI toolbar glyphs, and live brush previews.
 
 use editor_core::{BrushSettings, BrushTipShape, FillToolMode, ToolId};
 use egui::{
     Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2, pos2, vec2,
 };
 
-use crate::theme::{CS6_ACCENT, CS6_BORDER, CS6_TEXT, CS6_WIDGET_IDLE};
+use crate::theme::{THEME_ACCENT, THEME_BORDER, THEME_TEXT, THEME_WIDGET_IDLE};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiIcon {
@@ -158,7 +158,7 @@ pub fn draw_brush_preview(
     }
 }
 
-/// Draws a crisp vector icon for any CS6 tool, including the Pencil and Background Eraser sub-tools.
+/// Draws a crisp vector icon for any tool, including the Pencil and Background Eraser sub-tools.
 pub fn draw_tool_icon(
     painter: &egui::Painter,
     rect: Rect,
@@ -863,7 +863,7 @@ pub fn draw_ui_icon(painter: &egui::Painter, rect: Rect, icon: UiIcon, color: Co
     }
 }
 
-/// Interactive square icon button with CS6 hover/selected styling and tooltip.
+/// Interactive square icon button with editor hover/selected styling and tooltip.
 pub fn icon_button(
     ui: &mut egui::Ui,
     icon: UiIcon,
@@ -874,16 +874,16 @@ pub fn icon_button(
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     if ui.is_rect_visible(rect) {
         let fill = if selected {
-            CS6_ACCENT
+            THEME_ACCENT
         } else if resp.hovered() {
             Color32::from_rgb(92, 92, 92)
         } else {
-            CS6_WIDGET_IDLE
+            THEME_WIDGET_IDLE
         };
         let stroke_col = if selected {
             Color32::from_rgb(155, 195, 240)
         } else {
-            CS6_BORDER
+            THEME_BORDER
         };
         ui.painter().rect_filled(rect, CornerRadius::same(2), fill);
         ui.painter().rect_stroke(
@@ -892,7 +892,7 @@ pub fn icon_button(
             Stroke::new(1.0, stroke_col),
             egui::StrokeKind::Inside,
         );
-        draw_ui_icon(ui.painter(), rect.shrink(2.0), icon, CS6_TEXT);
+        draw_ui_icon(ui.painter(), rect.shrink(2.0), icon, THEME_TEXT);
     }
     resp.on_hover_text(tooltip)
 }

@@ -15,7 +15,7 @@
     </linearGradient>
   </defs>
 
-  <!-- CS6-style dark badge with crisp luminous blue-cyan border -->
+  <!-- Dark badge with crisp luminous blue-cyan border -->
   <rect x="10" y="10" width="236" height="236" rx="34" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="10"/>
 
   <!-- Subtle inner bevel highlight -->

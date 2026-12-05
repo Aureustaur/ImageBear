@@ -149,7 +149,7 @@ impl CropAspect {
 pub struct CropSettings {
     pub aspect: CropAspect,
     pub delete_cropped_pixels: bool,
-    /// Exact crop size in pixels (Photoshop's W/H fields). When set, it wins over `aspect`.
+    /// Exact crop size in pixels (crop W/H fields). When set, it wins over `aspect`.
     pub target_size: Option<(u32, u32)>,
     /// Straighten angle in degrees. Positive values rotate the image clockwise around the crop
     /// center before the crop rectangle is extracted.
@@ -171,7 +171,7 @@ impl Default for CropSettings {
     }
 }
 
-/// Tools shown in the CS6 vertical tool strip. Pencil and Background Eraser are sub-tools of
+/// Tools shown in the vertical tool strip. Pencil and Background Eraser are sub-tools of
 /// Brush and Eraser, reached through their flyouts or Shift+B / Shift+E.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ToolId {

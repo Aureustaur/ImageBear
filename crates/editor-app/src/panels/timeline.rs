@@ -1,4 +1,4 @@
-//! CS6/CC Frame Animation Timeline panel with filmstrip thumbnails, playback, delays,
+//! Frame Animation Timeline panel with filmstrip thumbnails, playback, delays,
 //! loop count, frame creation/reordering, and Onion Skin toggle.
 
 use std::collections::HashMap;
@@ -10,7 +10,7 @@ use egui::{
     TextureHandle, TextureOptions, pos2, vec2,
 };
 
-use crate::theme::{CS6_ACCENT, CS6_BAR_BG, CS6_BORDER, CS6_PANEL_BG, CS6_WELL_BG};
+use crate::theme::{THEME_ACCENT, THEME_BAR_BG, THEME_BORDER, THEME_PANEL_BG, THEME_WELL_BG};
 
 pub struct TimelineState {
     pub open: bool,
@@ -310,11 +310,15 @@ pub fn show_timeline_panel(
                         }
                     }
 
-                    let card_fill = if is_active { CS6_BAR_BG } else { CS6_PANEL_BG };
-                    let card_stroke = if is_active {
-                        Stroke::new(1.5, CS6_ACCENT)
+                    let card_fill = if is_active {
+                        THEME_BAR_BG
                     } else {
-                        Stroke::new(1.0, CS6_BORDER)
+                        THEME_PANEL_BG
+                    };
+                    let card_stroke = if is_active {
+                        Stroke::new(1.5, THEME_ACCENT)
+                    } else {
+                        Stroke::new(1.0, THEME_BORDER)
                     };
 
                     egui::Frame::NONE
@@ -326,7 +330,7 @@ pub fn show_timeline_panel(
                             ui.vertical(|ui| {
                                 let (thumb_r, resp) =
                                     ui.allocate_exact_size(vec2(64.0, 48.0), Sense::click());
-                                ui.painter().rect_filled(thumb_r, 1.0, CS6_WELL_BG);
+                                ui.painter().rect_filled(thumb_r, 1.0, THEME_WELL_BG);
                                 if let Some((_, tex)) = state.thumb_cache.get(&fid) {
                                     let ts = tex.resolution_vec2();
                                     let scale = (thumb_r.width() / ts.x.max(1.0))

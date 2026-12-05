@@ -1,4 +1,4 @@
-//! Photoshop CS6/CC Frame Animation timeline data model (frames, delays, loop counts, onion skin).
+//! Frame Animation timeline data model (frames, delays, loop counts, onion skin).
 
 use serde::{Deserialize, Serialize};
 

@@ -1,4 +1,4 @@
-//! Main ImageBear eframe application shell: multi-document tabs, CS6 Essentials docks, shortcuts, and dialogs.
+//! Main ImageBear eframe application shell: multi-document tabs, desktop docks, shortcuts, and dialogs.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -41,8 +41,8 @@ use crate::recent_files::{RecentFiles, load_last_session, save_last_session};
 use crate::recovery::{PendingRecovery, RecoveryStore};
 use crate::shortcuts::ShortcutAction;
 use crate::theme::{
-    CS6_ACCENT, CS6_BORDER, CS6_TAB_ACTIVE, CS6_TAB_INACTIVE, CS6_TEXT, CS6_TEXT_MUTED,
-    Cs6Brightness, apply_cs6_theme, palette,
+    THEME_ACCENT, THEME_BORDER, THEME_TAB_ACTIVE, THEME_TAB_INACTIVE, THEME_TEXT, THEME_TEXT_MUTED,
+    ThemeBrightness, apply_theme, palette,
 };
 use crate::viewport::{TransformQuickOp, TransformRecipe, ViewportAction, ViewportState};
 
@@ -63,7 +63,7 @@ enum BackgroundFill {
     Black,
 }
 
-/// Photoshop's screen modes, cycled with F.
+/// Screen modes, cycled with F.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ScreenMode {
     Standard,
@@ -263,7 +263,7 @@ fn needs_recovery_snapshot(revision: u64, snapshot_revision: Option<u64>) -> boo
     snapshot_revision != Some(revision)
 }
 
-/// The tab caption, with Photoshop's leading asterisk for unsaved changes.
+/// The tab caption, with the leading asterisk for unsaved changes.
 fn tab_title(tab: &DocumentTab) -> String {
     let dirty = if tab.doc.history.is_modified() {
         "* "
@@ -377,7 +377,7 @@ pub struct ImageBearApp {
     panels_hidden: bool,
     docks_hidden: bool,
     screen_mode: ScreenMode,
-    brightness: Cs6Brightness,
+    brightness: ThemeBrightness,
     ui_scale: f32,
     preferences: Preferences,
     pending_window_size: Option<(u32, u32)>,
@@ -468,8 +468,8 @@ impl ImageBearApp {
         preferences: Preferences,
         initial_files: Vec<PathBuf>,
     ) -> Self {
-        let brightness = Cs6Brightness::Dark;
-        apply_cs6_theme(&cc.egui_ctx, brightness);
+        let brightness = ThemeBrightness::Dark;
+        apply_theme(&cc.egui_ctx, brightness);
 
         // Large low-DPI monitors (e.g. 2560x1080 at 100% OS scaling) otherwise render the
         // interface physically tiny. Nudge the whole UI up once unless the user picked an
@@ -1534,7 +1534,7 @@ impl ImageBearApp {
         painter.rect_stroke(
             target,
             egui::CornerRadius::same(2),
-            egui::Stroke::new(2.0, CS6_ACCENT),
+            egui::Stroke::new(2.0, THEME_ACCENT),
             egui::StrokeKind::Inside,
         );
         let galley = painter.layout_no_wrap(
@@ -1554,7 +1554,7 @@ impl ImageBearApp {
         painter.rect_stroke(
             chip,
             egui::CornerRadius::same(4),
-            egui::Stroke::new(1.0, CS6_ACCENT),
+            egui::Stroke::new(1.0, THEME_ACCENT),
             egui::StrokeKind::Inside,
         );
         painter.galley(chip.center() - galley.size() * 0.5, galley, Color32::WHITE);
@@ -2241,7 +2241,7 @@ impl ImageBearApp {
             }
         });
 
-        // Picking another tool commits whatever session was running, the way Photoshop does.
+        // Picking another tool commits whatever session was running, the way the editor does.
         if self.active_tool != tool_before {
             let filter = self.tool_opts.transform_filter;
             let delete_cropped = self.tool_opts.crop.delete_cropped_pixels;
@@ -2724,7 +2724,7 @@ impl ImageBearApp {
                 ui.label(
                     egui::RichText::new(format!("= {px_w} × {px_h} px at {:.0} DPI", d.dpi))
                         .small()
-                        .color(CS6_TEXT_MUTED),
+                        .color(THEME_TEXT_MUTED),
                 );
 
                 ui.add_space(8.0);
@@ -3482,7 +3482,7 @@ impl ImageBearApp {
                         ui.heading("ImageBear");
                         ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                         ui.add_space(4.0);
-                        ui.label("CS6-style raster & vector image editor in pure Rust.");
+                        ui.label("A local-first raster & vector image editor in pure Rust.");
                         ui.weak(
                             "100% local & deterministic — zero AI, zero cloud, zero telemetry.",
                         );
@@ -3537,7 +3537,7 @@ impl eframe::App for ImageBearApp {
         self.try_reopen_last_session();
         self.persist_workspace(&ctx);
 
-        // Photoshop-style drops: on the tab bar (or with nothing open) a file becomes a new
+        // Editor-style drops: on the tab bar (or with nothing open) a file becomes a new
         // tab, anywhere else it is placed into the active document as a layer.
         let dropped = ctx.input(|i| i.raw.dropped_files.clone());
         if !dropped.is_empty() {
@@ -3620,7 +3620,7 @@ impl eframe::App for ImageBearApp {
 
         self.autosave_recovery(&ctx, Instant::now());
 
-        // 1. Top Frameless CS6 Menu Bar
+        // 1. Top Frameless Menu Bar
         let mut menu_action = MenuAction::None;
         let bar_frame = egui::Frame::NONE
             .fill(pal.bar_bg)
@@ -3894,7 +3894,7 @@ impl eframe::App for ImageBearApp {
             }
             MenuAction::SetTheme(b) => {
                 self.brightness = b;
-                apply_cs6_theme(&ctx, b);
+                apply_theme(&ctx, b);
             }
             MenuAction::SetUiScale(scale) => {
                 self.ui_scale = scale.clamp(0.75, 2.0);
@@ -3963,7 +3963,7 @@ impl eframe::App for ImageBearApp {
             }
         }
 
-        // 3. CS6 Multi-Document Tab Strip
+        // 3. Multi-Document Tab Strip
         let tab_frame = egui::Frame::NONE
             .fill(pal.well_bg)
             .stroke(Stroke::new(1.0, pal.border))
@@ -3979,19 +3979,19 @@ impl eframe::App for ImageBearApp {
                     for (idx, t) in self.tabs.iter().enumerate() {
                         let is_act = idx == self.active_tab;
                         let fill = if is_act {
-                            CS6_TAB_ACTIVE
+                            THEME_TAB_ACTIVE
                         } else {
-                            CS6_TAB_INACTIVE
+                            THEME_TAB_INACTIVE
                         };
                         let txt_col = if is_act {
                             Color32::WHITE
                         } else {
-                            CS6_TEXT_MUTED
+                            THEME_TEXT_MUTED
                         };
                         let title = tab_title(t);
                         egui::Frame::NONE
                             .fill(fill)
-                            .stroke(Stroke::new(1.0, CS6_BORDER))
+                            .stroke(Stroke::new(1.0, THEME_BORDER))
                             .corner_radius(CornerRadius {
                                 nw: 2,
                                 ne: 2,
@@ -4040,7 +4040,7 @@ impl eframe::App for ImageBearApp {
                 if let Some(idx) = select_req
                     && idx != self.active_tab
                 {
-                    // Leaving a tab ends its edit session, as switching documents does in CS6.
+                    // Leaving a tab ends its edit session, as switching documents does in the editor.
                     self.commit_edit_session(self.active_tab);
                     self.active_tab = idx;
                     self.clear_active_modals();
@@ -4096,7 +4096,7 @@ impl eframe::App for ImageBearApp {
                 }
                 if let Some(msg) = &self.status_message {
                     ui.separator();
-                    ui.label(egui::RichText::new(msg).color(CS6_TEXT));
+                    ui.label(egui::RichText::new(msg).color(THEME_TEXT));
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let tl_lbl = if cur.timeline_state.open {
@@ -4138,7 +4138,7 @@ impl eframe::App for ImageBearApp {
                 });
         }
 
-        // 5. Left Sleek CS6 Tool Strip (1-col 36px or 2-col 62px)
+        // 5. Left Sleek Tool Strip (1-col 36px or 2-col 62px)
         let strip_w = if self.tool_strip_double_col {
             74.0
         } else {
@@ -4166,7 +4166,7 @@ impl eframe::App for ImageBearApp {
             self.commit_edit_session(self.active_tab);
         }
 
-        // 6. Far-Right Mini Icon Rail (always visible like CS6)
+        // 6. Far-Right Mini Icon Rail (always visible)
         let rail_frame = egui::Frame::NONE
             .fill(pal.panel_bg)
             .stroke(Stroke::new(1.0, pal.border))
@@ -4181,7 +4181,7 @@ impl eframe::App for ImageBearApp {
                 });
         }
 
-        // 7. CS6 Essentials 3-Pane Right Dock (Color|Swatches, Adjustments|Styles, Layers|History|Navigator)
+        // 7. 3-Pane Right Dock (Color|Swatches, Adjustments|Styles, Layers|History|Navigator)
         let mut dock_action = RightDockAction::None;
         if self.right_dock_open && !dock_panels_hidden {
             let dock_frame = egui::Frame::NONE
@@ -4343,7 +4343,7 @@ impl eframe::App for ImageBearApp {
     }
 }
 
-/// CS6 Delete precedence: a live pixel selection clears pixels on the active raster; otherwise
+/// Delete precedence: a live pixel selection clears pixels on the active raster; otherwise
 /// Delete removes the active layer. Keeping the precondition here makes both paths testable
 /// without an egui context.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4352,7 +4352,7 @@ enum DeleteShortcutOutcome {
     FillDialog,
 }
 
-/// CS6 Delete precedence: a targeted mask fills its selection with the background luminance;
+/// Delete precedence: a targeted mask fills its selection with the background luminance;
 /// a pixel selection clears to transparency except on a locked Background layer, which opens the
 /// Fill dialog; with no selection Delete removes the selected layer.
 fn delete_shortcut_target(doc: &mut CanvasDoc) -> DeleteShortcutOutcome {

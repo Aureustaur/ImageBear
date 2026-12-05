@@ -1,4 +1,4 @@
-//! CS6-style "Save for Web" encoding, pure-Rust median-cut PNG-8 quantization
+//! "Save for Web" encoding, pure-Rust median-cut PNG-8 quantization
 //! with Floyd-Steinberg dithering, transparency/matte compositing, and WYSIWYG preview decoding.
 
 use std::io::{Cursor, Write};
@@ -509,7 +509,7 @@ pub(crate) fn prepare_indexed_rgba(
             out.push(255);
         }
     } else if let Some(m) = matte {
-        // CS6 Matte fringe blending: <50% alpha becomes transparent, >=50% composites onto matte.
+        // Matte fringe blending: <50% alpha becomes transparent, >=50% composites onto matte.
         for px in rgba.as_chunks::<4>().0 {
             if px[3] < 128 {
                 out.extend_from_slice(&[0, 0, 0, 0]);

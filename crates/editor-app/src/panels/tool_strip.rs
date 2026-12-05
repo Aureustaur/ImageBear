@@ -1,4 +1,4 @@
-//! Sleek CS6 Left Tool Strip with 1-col / 2-col collapse toggle, sub-tool flyout triangles, and FG/BG swatches.
+//! Sleek left tool strip with 1-col / 2-col collapse toggle, sub-tool flyout triangles, and FG/BG swatches.
 
 use editor_core::{
     CanvasDoc, EraserMode, ExposureMode, FillToolMode, FilterBrushMode, HealingMode, LassoMode,
@@ -8,7 +8,9 @@ use egui::{Color32, CornerRadius, Rect, Sense, Shape, Stroke, pos2, vec2};
 
 use crate::icons::{UiIcon, draw_tool_icon, icon_button};
 use crate::panels::options_bar::ToolOptions;
-use crate::theme::{CS6_BORDER, CS6_DIVIDER, CS6_PANEL_BG, CS6_TEXT, CS6_TEXT_MUTED, CS6_WELL_BG};
+use crate::theme::{
+    THEME_BORDER, THEME_DIVIDER, THEME_PANEL_BG, THEME_TEXT, THEME_TEXT_MUTED, THEME_WELL_BG,
+};
 
 fn has_subtools(tool: ToolId) -> bool {
     matches!(
@@ -40,10 +42,10 @@ pub fn show_tool_strip(
     double_column: &mut bool,
 ) {
     ui.vertical_centered(|ui| {
-        // CS6 Essentials double-chevron width toggle (« / »)
+        // Double-chevron width toggle (« / »)
         ui.horizontal(|ui| {
             let chev = if *double_column { "«" } else { "»" };
-            let btn = egui::Button::new(egui::RichText::new(chev).small().color(CS6_TEXT_MUTED))
+            let btn = egui::Button::new(egui::RichText::new(chev).small().color(THEME_TEXT_MUTED))
                 .frame(false)
                 .min_size(vec2(20.0, 16.0));
             if ui
@@ -101,9 +103,9 @@ pub fn show_tool_strip(
                     );
                     if ui.is_rect_visible(rect) {
                         if selected {
-                            // CS6 recessed dark active bevel
+                            // Recessed dark active bevel
                             ui.painter()
-                                .rect_filled(rect, CornerRadius::same(2), CS6_WELL_BG);
+                                .rect_filled(rect, CornerRadius::same(2), THEME_WELL_BG);
                             ui.painter().rect_stroke(
                                 rect,
                                 CornerRadius::same(2),
@@ -119,18 +121,18 @@ pub fn show_tool_strip(
                             ui.painter().rect_stroke(
                                 rect,
                                 CornerRadius::same(2),
-                                Stroke::new(1.0, CS6_BORDER),
+                                Stroke::new(1.0, THEME_BORDER),
                                 egui::StrokeKind::Inside,
                             );
                         } else {
-                            let _ = CS6_PANEL_BG;
+                            let _ = THEME_PANEL_BG;
                         }
                         let icon_col = if selected {
                             Color32::WHITE
                         } else if enabled {
-                            CS6_TEXT
+                            THEME_TEXT
                         } else {
-                            CS6_TEXT_MUTED
+                            THEME_TEXT_MUTED
                         };
                         let icon_tool = if grouped { *active_tool } else { tool };
                         draw_tool_icon(
@@ -146,7 +148,7 @@ pub fn show_tool_strip(
                             let tri = vec![br, pos2(br.x - 3.5, br.y), pos2(br.x, br.y - 3.5)];
                             ui.painter().add(Shape::convex_polygon(
                                 tri,
-                                CS6_TEXT_MUTED,
+                                THEME_TEXT_MUTED,
                                 Stroke::NONE,
                             ));
                         }
@@ -321,7 +323,7 @@ pub fn show_tool_strip(
                 let y = sep_r.center().y;
                 ui.painter().line_segment(
                     [pos2(sep_r.min.x + 2.0, y), pos2(sep_r.max.x - 2.0, y)],
-                    Stroke::new(1.0, CS6_DIVIDER),
+                    Stroke::new(1.0, THEME_DIVIDER),
                 );
                 col_idx = 0;
                 draw_row_start = true;
@@ -331,7 +333,7 @@ pub fn show_tool_strip(
 
         ui.add_space(6.0);
 
-        // Overlapping CS6 Foreground / Background swatches adapted to 1-col or 2-col width.
+        // Overlapping foreground / background swatches adapted to 1-col or 2-col width.
         let sw_total = if *double_column {
             vec2(54.0, 48.0)
         } else {

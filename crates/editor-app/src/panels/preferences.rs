@@ -1,4 +1,4 @@
-//! CS6-style Preferences window: general editing, history/performance, appearance, and a
+//! Preferences window: general editing, history/performance, appearance, and a
 //! shortcut editor with capture and per-action resets.
 
 use egui::Context;

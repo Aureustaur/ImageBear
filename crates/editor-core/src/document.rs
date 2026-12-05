@@ -208,7 +208,7 @@ pub struct CanvasDoc {
     /// Canonical raster precision. 8-bit tiles remain compact; 16-bit tiles keep full samples.
     pub bit_depth: BitDepth,
     pub dpi: f32,
-    /// Uses sRGB `f32` blending by default (`false`) for CS6/`.psd` parity;
+    /// Uses sRGB `f32` blending by default (`false`) for `.psd` parity;
     /// `true` enables linear-light blending via IEC sRGB transfer.
     pub linear_blending: bool,
     pub layers: Vec<Layer>,
@@ -545,7 +545,7 @@ impl CanvasDoc {
         })
     }
 
-    /// True for CS6's bottom `Background` layer identity. Renaming or reordering it turns it into
+    /// True for the bottom `Background` layer identity. Renaming or reordering it turns it into
     /// a normal layer. Use [`Self::is_background_locked`] for the deletion guard.
     pub fn is_background_layer(&self, id: LayerId) -> bool {
         self.background_layer_id() == Some(id)
@@ -2433,7 +2433,7 @@ impl CanvasDoc {
         let cut_background = self.is_background_locked(self.active_layer_id);
         let payload = self.copy_selection_to_clipboard()?;
         if cut_background {
-            // CS6 fills a cut on the locked Background with the background color rather than
+            // A cut on the locked Background fills with the background color rather than
             // rejecting the command or punching transparent pixels into it.
             let background = self.background;
             self.fill_selection(background, 1.0).then_some(payload)
@@ -2443,7 +2443,7 @@ impl CanvasDoc {
     }
 
     /// Pastes clipboard pixels as a new raster layer. `Into` and `Outside` add a layer mask built
-    /// from the current selection, matching CS6's Paste Into and Paste Outside behavior.
+    /// from the current selection, matching Paste Into and Paste Outside behavior.
     pub fn paste_clipboard(
         &mut self,
         payload: &ImageClipboard,
@@ -3062,7 +3062,7 @@ impl CanvasDoc {
         self.fill_mask_selection(color, opacity, "Fill Mask Selection")
     }
 
-    /// CS6 Delete on a targeted layer mask: fills the selected mask area with the luminance of
+    /// Delete on a targeted layer mask: fills the selected mask area with the luminance of
     /// the document background color. A mask has no transparency, so this is the mask equivalent
     /// of clearing a normal layer's pixels.
     pub fn delete_selected_mask_pixels(&mut self) -> bool {
@@ -3873,7 +3873,7 @@ impl CanvasDoc {
         );
     }
 
-    /// Moves a layer by whole document pixels for CS6 Move-tool arrow-key nudging.
+    /// Moves a layer by whole document pixels for Move-tool arrow-key nudging.
     pub fn nudge_layer(&mut self, id: LayerId, dx: i32, dy: i32) -> bool {
         if dx == 0 && dy == 0 {
             return false;
@@ -4859,7 +4859,7 @@ fn over_pixel(src: ColorRgba8, dst: ColorRgba8) -> ColorRgba8 {
 }
 
 /// Places an image file into `doc` as a new raster layer, centred on the canvas and scaled
-/// down (never up) to fit, matching how Photoshop treats a file dropped on a document.
+/// down (never up) to fit, matching how the editor treats a file dropped on a document.
 /// Layers of the source are flattened with plain source-over; per-layer opacity and blend
 /// modes are not carried over, since image files arrive as a single opaque layer.
 pub fn place_image_layer_from_file(doc: &mut CanvasDoc, path: &Path) -> Result<LayerId, String> {

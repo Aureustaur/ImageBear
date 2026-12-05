@@ -1,4 +1,4 @@
-//! CS6 UI panels: menu bar, tool options bar, left tool strip, color/swatches, right dock, and dialogs.
+//! Desktop UI panels: menu bar, tool options bar, left tool strip, color/swatches, right dock, and dialogs.
 
 pub mod color_panel;
 pub mod dialogs;

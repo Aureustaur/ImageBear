@@ -1,10 +1,10 @@
-//! All 27 CS6 standard blend modes and pixel compositing math.
+//! All 27 standard blend modes and pixel compositing math.
 
 use serde::{Deserialize, Serialize};
 
 use crate::color::ColorF32;
 
-/// All 27 Adobe Photoshop CS6 standard layer blend modes.
+/// All 27 standard layer blend modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BlendMode {
     Normal,
@@ -37,7 +37,7 @@ pub enum BlendMode {
 }
 
 impl BlendMode {
-    /// Ordered list of all 27 CS6 blend modes.
+    /// Ordered list of all 27 blend modes.
     pub const ALL: [Self; 27] = [
         Self::Normal,
         Self::Dissolve,
@@ -68,7 +68,7 @@ impl BlendMode {
         Self::Luminosity,
     ];
 
-    /// Human-readable CS6 name for UI display.
+    /// Human-readable blend mode name for UI display.
     pub const fn display_name(self) -> &'static str {
         match self {
             Self::Normal => "Normal",
@@ -315,7 +315,7 @@ fn blend_rgb(d: (f32, f32, f32), s: (f32, f32, f32), mode: BlendMode) -> (f32, f
 
 /// Composites straight-alpha `src` over straight-alpha `dst` at document pixel `(px, py)`.
 ///
-/// Uses normalized sRGB `f32` (`0.0..=1.0`) by default for CS6/`.psd` parity,
+/// Uses normalized sRGB `f32` (`0.0..=1.0`) by default for `.psd` parity,
 /// or linear-light `f32` when `linear_blending` is `true`.
 #[inline]
 pub fn blend_pixel_at(

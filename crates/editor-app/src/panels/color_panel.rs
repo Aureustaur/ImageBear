@@ -1,10 +1,10 @@
-//! Always-visible CS6 Color & Swatches panel with live RGB/HSB gradient sliders and Rainbow bar.
+//! Always-visible Color & Swatches panel with live RGB/HSB gradient sliders and Rainbow bar.
 
 use editor_core::{CanvasDoc, ColorRgba8};
 use egui::{Color32, CornerRadius, Rect, Sense, Shape, Stroke, pos2, vec2};
 
 use crate::preferences::remember_recent_color;
-use crate::theme::{CS6_BORDER, CS6_TEXT, CS6_TEXT_MUTED, CS6_WELL_BG};
+use crate::theme::{THEME_BORDER, THEME_TEXT, THEME_TEXT_MUTED, THEME_WELL_BG};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColorTarget {
@@ -38,8 +38,8 @@ impl Default for ColorPanelState {
     }
 }
 
-/// Curated 84-color CS6 Swatches palette (12 columns × 7 rows).
-const CS6_SWATCHES: &[[u8; 3]; 84] = &[
+/// Curated 84-color swatches palette (12 columns × 7 rows).
+const DEFAULT_SWATCHES: &[[u8; 3]; 84] = &[
     // Row 0: primaries & grayscale
     [255, 0, 0],
     [255, 255, 0],
@@ -187,7 +187,7 @@ fn draw_gradient_bar(
 ) -> Option<f32> {
     let mut new_val = None;
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(label).small().color(CS6_TEXT_MUTED));
+        ui.label(egui::RichText::new(label).small().color(THEME_TEXT_MUTED));
         // Reserve the number field's real width up front instead of guessing a constant: a
         // three-digit value used to make the row wider than the dock, and because the dock is
         // sized from its content it grew every frame and crawled across the screen.
@@ -209,7 +209,7 @@ fn draw_gradient_bar(
             ui.painter().rect_stroke(
                 rect,
                 0.0,
-                Stroke::new(1.0, CS6_BORDER),
+                Stroke::new(1.0, THEME_BORDER),
                 egui::StrokeKind::Inside,
             );
 
@@ -371,7 +371,7 @@ pub fn show_color_tab(
         ui.selectable_value(&mut state.mode, ColorSliderMode::Hsb, "HSB");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let te = ui.add(egui::TextEdit::singleline(&mut state.hex_buf).desired_width(78.0));
-            ui.label(egui::RichText::new("#").small().color(CS6_TEXT_MUTED));
+            ui.label(egui::RichText::new("#").small().color(THEME_TEXT_MUTED));
             if te.changed() {
                 let clean: String = state
                     .hex_buf
@@ -392,7 +392,7 @@ pub fn show_color_tab(
         });
     });
 
-    // Full-width CS6 Rainbow Spectrum bar (left 90% = hue x shade, right 10% = pure White / Black)
+    // Full-width rainbow spectrum bar (left 90% = hue x shade, right 10% = pure White / Black)
     let avail_w = ui.available_width().max(80.0);
     let (spec_r, spec_resp) = ui.allocate_exact_size(vec2(avail_w, 20.0), Sense::click_and_drag());
     if ui.is_rect_visible(spec_r) {
@@ -434,7 +434,7 @@ pub fn show_color_tab(
         ui.painter().rect_stroke(
             spec_r,
             0.0,
-            Stroke::new(1.0, CS6_BORDER),
+            Stroke::new(1.0, THEME_BORDER),
             egui::StrokeKind::Inside,
         );
     }
@@ -494,9 +494,13 @@ pub fn show_swatches_tab(
     };
 
     if !recent_colors.is_empty() {
-        ui.label(egui::RichText::new("Recent").small().color(CS6_TEXT_MUTED));
+        ui.label(
+            egui::RichText::new("Recent")
+                .small()
+                .color(THEME_TEXT_MUTED),
+        );
         let mut picked_recent = None;
-        egui::Grid::new("cs6_recent_swatch_grid")
+        egui::Grid::new("recent_swatch_grid")
             .spacing([2.0, 2.0])
             .min_col_width(swatch_sz.x)
             .show(ui, |ui| {
@@ -543,15 +547,15 @@ pub fn show_swatches_tab(
     }
 
     egui::Frame::NONE
-        .fill(CS6_WELL_BG)
-        .stroke(Stroke::new(1.0, CS6_BORDER))
+        .fill(THEME_WELL_BG)
+        .stroke(Stroke::new(1.0, THEME_BORDER))
         .inner_margin(4.0)
         .show(ui, |ui| {
-            egui::Grid::new("cs6_swatch_grid")
+            egui::Grid::new("swatch_grid")
                 .spacing([2.0, 2.0])
                 .min_col_width(swatch_sz.x)
                 .show(ui, |ui| {
-                    for (idx, &c) in CS6_SWATCHES.iter().enumerate() {
+                    for (idx, &c) in DEFAULT_SWATCHES.iter().enumerate() {
                         let (r, resp) = ui.allocate_exact_size(swatch_sz, Sense::click());
                         let col = Color32::from_rgb(c[0], c[1], c[2]);
                         ui.painter().rect_filled(r, CornerRadius::ZERO, col);
@@ -602,6 +606,6 @@ pub fn show_swatches_tab(
             doc.background.b
         ))
         .small()
-        .color(CS6_TEXT),
+        .color(THEME_TEXT),
     );
 }

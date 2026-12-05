@@ -1,4 +1,4 @@
-//! Integration tests for the CS6-parity additions: canvas rotation/flip,
+//! Integration tests for canvas rotation/flip,
 //! selection modify/grow, layer grouping, new adjustments and new filters.
 
 use editor_core::{

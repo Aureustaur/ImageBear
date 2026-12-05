@@ -1,4 +1,4 @@
-//! Context-sensitive top Tool Options Bar modeled after Photoshop CS6.
+//! Context-sensitive top Tool Options Bar.
 
 use std::sync::OnceLock;
 
@@ -16,7 +16,7 @@ use editor_core::{
 use egui::{Color32, CornerRadius, Stroke, vec2};
 
 use crate::icons::{UiIcon, draw_brush_preview, draw_tool_icon, icon_button};
-use crate::theme::{CS6_BORDER, CS6_GUIDE_CYAN, CS6_TEXT, CS6_TEXT_MUTED};
+use crate::theme::{THEME_BORDER, THEME_GUIDE_CYAN, THEME_TEXT, THEME_TEXT_MUTED};
 use crate::viewport::{TransformSubMode, ViewportState};
 
 static FONT_LIST: OnceLock<Vec<String>> = OnceLock::new();
@@ -179,7 +179,7 @@ fn show_brush_preset_picker(ui: &mut egui::Ui, opts: &mut ToolOptions, color: Co
     ui.painter().rect_stroke(
         prev_r,
         CornerRadius::same(2),
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
         egui::StrokeKind::Inside,
     );
     draw_brush_preview(ui.painter(), prev_r.shrink(2.0), opts.brush, color);
@@ -206,7 +206,7 @@ fn show_brush_preset_picker(ui: &mut egui::Ui, opts: &mut ToolOptions, color: Co
                                 ui.painter(),
                                 pr.shrink(2.0),
                                 preset.settings,
-                                CS6_TEXT,
+                                THEME_TEXT,
                             );
                             let resp = ui.selectable_label(is_cur, preset.name);
                             ui.with_layout(
@@ -218,7 +218,7 @@ fn show_brush_preset_picker(ui: &mut egui::Ui, opts: &mut ToolOptions, color: Co
                                             preset.category, preset.settings.diameter
                                         ))
                                         .small()
-                                        .color(CS6_TEXT_MUTED),
+                                        .color(THEME_TEXT_MUTED),
                                     );
                                 },
                             );
@@ -250,7 +250,7 @@ fn show_brush_preset_picker(ui: &mut egui::Ui, opts: &mut ToolOptions, color: Co
                                     ui.painter(),
                                     pr.shrink(2.0),
                                     preset.settings,
-                                    CS6_TEXT,
+                                    THEME_TEXT,
                                 );
                                 let resp = ui.selectable_label(is_current, &preset.name);
                                 ui.with_layout(
@@ -269,7 +269,7 @@ fn show_brush_preset_picker(ui: &mut egui::Ui, opts: &mut ToolOptions, color: Co
                                                 preset.settings.diameter
                                             ))
                                             .small()
-                                            .color(CS6_TEXT_MUTED),
+                                            .color(THEME_TEXT_MUTED),
                                         );
                                     },
                                 );
@@ -421,7 +421,7 @@ pub fn show_options_bar(
             ui.painter(),
             t_r.shrink(1.0),
             active_tool,
-            CS6_TEXT,
+            THEME_TEXT,
             opts.fill.mode,
         );
         t_resp.on_hover_text(active_tool.label());
@@ -442,7 +442,7 @@ pub fn show_options_bar(
                 ui.label(
                     egui::RichText::new(label)
                         .small()
-                        .color(CS6_GUIDE_CYAN),
+                        .color(THEME_GUIDE_CYAN),
                 );
             }
         }
@@ -492,7 +492,7 @@ pub fn show_options_bar(
                 )
                 .on_hover_text("Rotate the image around the crop center (positive = clockwise)");
 
-                // Exact pixel size, like Photoshop's crop W/H fields. 0 means "free".
+                // Exact pixel size, like the crop W/H fields. 0 means "free".
                 ui.separator();
                 let mut size_w = opts.crop.target_size.map_or(0, |(w, _)| w);
                 let mut size_h = opts.crop.target_size.map_or(0, |(_, h)| h);
@@ -564,7 +564,7 @@ pub fn show_options_bar(
                 }
             }
             ToolId::Brush => {
-                show_brush_preset_picker(ui, opts, CS6_TEXT);
+                show_brush_preset_picker(ui, opts, THEME_TEXT);
                 ui.separator();
                 ui.label("Mode:");
                 egui::ComboBox::from_id_salt("brush_blend_mode_opt")

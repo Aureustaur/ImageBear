@@ -16,7 +16,7 @@ use editor_core::{
 use egui::{Color32, Pos2, Sense, Stroke, pos2, vec2};
 
 use crate::preferences::{ExportRecipe, Preferences};
-use crate::theme::{CS6_BORDER, CS6_GUIDE_CYAN, CS6_TEXT, CS6_TEXT_MUTED};
+use crate::theme::{THEME_BORDER, THEME_GUIDE_CYAN, THEME_TEXT, THEME_TEXT_MUTED};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StyleTab {
@@ -556,7 +556,7 @@ pub fn show_adjustment_modal(
                     p.rect_stroke(
                         rect,
                         2.0,
-                        Stroke::new(1.0, CS6_BORDER),
+                        Stroke::new(1.0, THEME_BORDER),
                         egui::StrokeKind::Inside,
                     );
                     for g in 1..4 {
@@ -569,7 +569,7 @@ pub fn show_adjustment_modal(
                     }
                     p.line_segment(
                         [pos2(rect.min.x, rect.max.y), pos2(rect.max.x, rect.min.y)],
-                        Stroke::new(1.0, CS6_TEXT_MUTED),
+                        Stroke::new(1.0, THEME_TEXT_MUTED),
                     );
 
                     let lut = build_curve_lut(points);
@@ -583,7 +583,7 @@ pub fn show_adjustment_modal(
                         ));
                     }
                     for w in curve_pts.windows(2) {
-                        p.line_segment([w[0], w[1]], Stroke::new(1.8, CS6_GUIDE_CYAN));
+                        p.line_segment([w[0], w[1]], Stroke::new(1.8, THEME_GUIDE_CYAN));
                     }
 
                     if let Some(pos) = resp.interact_pointer_pos() {
@@ -1867,7 +1867,7 @@ pub fn show_export_modal(
                 ui.label(
                     egui::RichText::new(format!("{width} × {height} px"))
                         .small()
-                        .color(CS6_TEXT_MUTED),
+                        .color(THEME_TEXT_MUTED),
                 );
             });
             ui.horizontal(|ui| {
@@ -1906,21 +1906,21 @@ pub fn show_export_modal(
             if dlg.cached_size_bytes == 0 && previewing {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(egui::RichText::new("Estimating file size…").color(CS6_TEXT_MUTED));
+                    ui.label(egui::RichText::new("Estimating file size…").color(THEME_TEXT_MUTED));
                 });
             } else {
                 let kb = dlg.cached_size_bytes as f32 / 1024.0;
                 let suffix = if previewing { " (updating…)" } else { "" };
                 ui.label(
                     egui::RichText::new(format!("Estimated file size: {:.1} KB{suffix}", kb))
-                        .color(CS6_TEXT_MUTED),
+                        .color(THEME_TEXT_MUTED),
                 );
             }
             if dlg.export_job.is_some() {
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(
-                        egui::RichText::new("Exporting in the background…").color(CS6_TEXT_MUTED),
+                        egui::RichText::new("Exporting in the background…").color(THEME_TEXT_MUTED),
                     );
                 });
             }
@@ -2027,7 +2027,7 @@ fn draw_histogram(ui: &mut egui::Ui, bins: &[u32; 256]) {
         let bh = (cnt as f32 / peak) * (rect.height() - 4.0);
         p.line_segment(
             [pos2(x, rect.max.y - 1.0), pos2(x, rect.max.y - 1.0 - bh)],
-            Stroke::new(1.0, CS6_TEXT),
+            Stroke::new(1.0, THEME_TEXT),
         );
     }
 }

@@ -102,11 +102,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Initial public release of ImageBear: a local-first, CS6-style raster and vector editor in pure Rust.
+- Initial public release of ImageBear: a local-first raster and vector editor in pure Rust.
 - Sparse 256 x 256 copy-on-write raster tiles, tile-diff undo and redo, layer masks, clipping masks, groups, smart objects, and 27 blend modes.
-- CS6 Essentials shell with a menu bar, tool strip, options bar, tabbed document docks, Layers, Channels, Paths, History, and Animation panels.
+- Classic desktop shell with a menu bar, tool strip, options bar, tabbed document docks, Layers, Channels, Paths, History, and Animation panels.
 - Brush, pencil, eraser, background eraser, clone stamp, healing and spot healing, patch, blur, sharpen, smudge, dodge, burn, and sponge tools.
-- Photoshop-style right-click brush popup for brush-based tools, with preset brush tips and size, hardness, opacity, strength, or exposure controls.
+- Right-click brush popup for brush-based tools, with preset brush tips and size, hardness, opacity, strength, or exposure controls.
 - Marquee, lasso, magnetic lasso, magic wand, color range, quick mask, feather, refine edge, saved selections, and alpha channels.
 - Adjustment layers and direct adjustments for curves, levels, exposure, color balance, hue and saturation, black and white, gradient map, and related operations.
 - Filter layers and direct filters for blur, sharpen, noise, pixelate, emboss, edge detection, solarize, vignette, distortion, and clouds.

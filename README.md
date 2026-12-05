@@ -4,7 +4,7 @@
 
   # ImageBear
 
-  **A local-first, CS6-style raster and vector image editor built in Rust**
+  **A local-first raster and vector image editor built in Rust**
 
   [![Version: v2.0.0](https://img.shields.io/badge/Version-v2.0.0-success.svg)](https://github.com/morganlowe/ImageBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -23,7 +23,7 @@
 
 ImageBear is a fast, lightweight desktop image editor written in pure Rust. It combines a
 sparse-tile raster engine with vector paths, editable text, layer styles, animation, and a
-CS6-inspired interface. The document engine is fully separated from the UI and has no GUI
+layer-based desktop interface. The document engine is fully separated from the UI and has no GUI
 dependencies.
 
 ImageBear is designed for local ownership: no generative AI, no cloud APIs, no accounts, no
@@ -65,7 +65,7 @@ the opposite approach:
 - **Small and focused.** The application is a native `egui`/`eframe` shell over a reusable Rust
   document core, without a browser runtime or an Electron layer.
 - **Familiar editing model.** Menus, tools, options, docks, layers, history, paths, channels, and
-  the timeline follow the CS6 workflow instead of hiding it behind a simplified wizard.
+  the timeline follow a classic desktop workflow instead of hiding it behind a simplified wizard.
 - **Files stay portable.** Layered PSD and RPSD files remain the source of truth. PNG, JPEG,
   WebP, GIF, TIFF, SVG, and other formats are available when a flattened deliverable is needed.
 
@@ -100,7 +100,7 @@ ImageBear focuses on raster and vector editing. Sign-vinyl cutting is a separate
 | **Color** | sRGB working space, per-document linear-light blending toggle, PNG ICC profile embedding, and ICC profile parsing |
 
 PSD support covers layered import and export for the features ImageBear implements. It is not a
-complete implementation of every Adobe-specific PSD feature. RPSD is ImageBear's native lossless
+complete implementation of every PSD feature. RPSD is ImageBear's native lossless
 layered format and preserves the full document model.
 
 ## Install
@@ -261,6 +261,6 @@ See [SECURITY.md](SECURITY.md) for supported versions and scope.
 ImageBear is released under the [Apache License 2.0](LICENSE).
 
 ImageBear is an independent project and is not affiliated with, endorsed by, or sponsored by
-Adobe. Photoshop and PSD are trademarks of Adobe Inc.
+any other image editor vendor.
 
 <div align="right"><a href="#readme-top">Back to top</a></div>

@@ -242,7 +242,7 @@ impl Default for BevelEmbossStyle {
     }
 }
 
-/// CS6 "Blend If" luma range sliders for This Layer and Underlying Layer,
+/// "Blend If" luma range sliders for This Layer and Underlying Layer,
 /// supporting `Alt`-split feathering ranges (`[black_lo..black_hi]` and `[white_lo..white_hi]`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlendIfSettings {
@@ -330,7 +330,7 @@ fn default_true() -> bool {
     true
 }
 
-/// Complete non-destructive CS6 Layer Styles stack.
+/// Complete non-destructive Layer Styles stack.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LayerStyles {

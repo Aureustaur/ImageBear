@@ -9,8 +9,8 @@ use egui::{
 
 use crate::recent_files::display_name;
 use crate::theme::{
-    CS6_ACCENT, CS6_BORDER, CS6_CANVAS_BG, CS6_TAB_INACTIVE, CS6_TEXT, CS6_TEXT_MUTED, CS6_WARNING,
-    CS6_WIDGET_HOVER,
+    THEME_ACCENT, THEME_BORDER, THEME_CANVAS_BG, THEME_TAB_INACTIVE, THEME_TEXT, THEME_TEXT_MUTED,
+    THEME_WARNING, THEME_WIDGET_HOVER,
 };
 
 /// Common canvas sizes offered as one-click cards: (title, caption, width, height).
@@ -36,16 +36,16 @@ pub enum WelcomeAction {
     RelaunchX11,
 }
 
-/// Draws a clickable CS6-flat tile with a primary and secondary line of text.
+/// Draws a clickable flat tile with a primary and secondary line of text.
 fn card(ui: &mut Ui, size: Vec2, title: &str, caption: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let hovered = response.hovered();
     let fill = if hovered {
-        CS6_WIDGET_HOVER
+        THEME_WIDGET_HOVER
     } else {
-        CS6_TAB_INACTIVE
+        THEME_TAB_INACTIVE
     };
-    let stroke = Stroke::new(1.0, if hovered { CS6_ACCENT } else { CS6_BORDER });
+    let stroke = Stroke::new(1.0, if hovered { THEME_ACCENT } else { THEME_BORDER });
     let painter = ui.painter();
     painter.rect(
         rect,
@@ -59,7 +59,7 @@ fn card(ui: &mut Ui, size: Vec2, title: &str, caption: &str) -> egui::Response {
         Align2::CENTER_CENTER,
         title,
         FontId::proportional(14.0),
-        CS6_TEXT,
+        THEME_TEXT,
     );
     if !caption.is_empty() {
         painter.text(
@@ -67,7 +67,7 @@ fn card(ui: &mut Ui, size: Vec2, title: &str, caption: &str) -> egui::Response {
             Align2::CENTER_CENTER,
             caption,
             FontId::proportional(11.0),
-            CS6_TEXT_MUTED,
+            THEME_TEXT_MUTED,
         );
     }
     if hovered {
@@ -91,7 +91,7 @@ fn section(ui: &mut Ui, text: &str) {
         egui::RichText::new(text)
             .size(10.5)
             .strong()
-            .color(CS6_TEXT_MUTED),
+            .color(THEME_TEXT_MUTED),
     );
 }
 
@@ -111,7 +111,7 @@ pub fn show_welcome_page(
 
     // The start page owns the whole window when no document is open.
     egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.fill(CS6_CANVAS_BG))
+        .frame(egui::Frame::NONE.fill(THEME_CANVAS_BG))
         .show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space((ui.available_height() * 0.10).clamp(12.0, 96.0));
@@ -124,13 +124,13 @@ pub fn show_welcome_page(
                     egui::RichText::new("ImageBear")
                         .size(31.0)
                         .strong()
-                        .color(CS6_TEXT),
+                        .color(THEME_TEXT),
                 );
                 ui.add_space(2.0);
                 ui.label(
                     egui::RichText::new("A familiar way to edit your images in RUST")
                         .size(13.0)
-                        .color(CS6_TEXT_MUTED),
+                        .color(THEME_TEXT_MUTED),
                 );
                 ui.add_space(28.0);
 
@@ -206,7 +206,7 @@ pub fn show_welcome_page(
                     ui.label(
                         egui::RichText::new("No saved documents yet.")
                             .size(11.5)
-                            .color(CS6_TEXT_MUTED),
+                            .color(THEME_TEXT_MUTED),
                     );
                 } else {
                     let count = recent_files.len().min(4);
@@ -244,7 +244,7 @@ pub fn show_welcome_page(
                                 recent_files.len() - 4
                             ))
                             .size(11.0)
-                            .color(CS6_TEXT_MUTED),
+                            .color(THEME_TEXT_MUTED),
                         );
                     }
                 }
@@ -262,7 +262,7 @@ pub fn show_welcome_page(
                     ui.label(
                         egui::RichText::new("Tip: you can also drag an image file onto this window.")
                             .size(11.5)
-                            .color(CS6_TEXT_MUTED),
+                            .color(THEME_TEXT_MUTED),
                     );
                 } else {
                     ui.label(
@@ -271,7 +271,7 @@ pub fn show_welcome_page(
                              it.",
                         )
                         .size(11.5)
-                        .color(CS6_WARNING),
+                        .color(THEME_WARNING),
                     );
                     ui.add_space(8.0);
                     if x11_available {
@@ -294,13 +294,13 @@ pub fn show_welcome_page(
                         ui.label(
                             egui::RichText::new("No X11/XWayland display is available here.")
                                 .size(11.0)
-                                .color(CS6_TEXT_MUTED),
+                                .color(THEME_TEXT_MUTED),
                         );
                     }
                 }
                 if let Some(msg) = status {
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new(msg).size(11.5).color(CS6_TEXT));
+                    ui.label(egui::RichText::new(msg).size(11.5).color(THEME_TEXT));
                 }
             });
         });

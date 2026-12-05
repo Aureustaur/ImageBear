@@ -1,4 +1,4 @@
-//! Custom pure-Rust binary Adobe Photoshop `.psd` reader & writer
+//! Custom pure-Rust binary layered `.psd` reader & writer
 //! supporting 27 blend modes, nested groups (`lsct`), PackBits RLE, Unicode names (`luni`),
 //! layer masks (channel `-2`), and merged composite preview.
 
@@ -78,7 +78,7 @@ fn psd_key_to_blend(key: [u8; 4]) -> (BlendMode, bool) {
     }
 }
 
-/// Encodes one scanline with Apple/Adobe PackBits RLE.
+/// Encodes one scanline with PackBits RLE.
 pub fn packbits_encode_row(src: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(src.len());
     let mut i = 0;
@@ -418,7 +418,7 @@ fn encode_channel_packbits(raw: &[u8], w: u32, h: u32) -> Vec<u8> {
     out
 }
 
-/// Serializes `doc` as a valid PackBits-RLE layered Adobe Photoshop `.psd` file.
+/// Serializes `doc` as a valid PackBits-RLE layered `.psd` file.
 pub fn write_psd_bytes(doc: &CanvasDoc) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
 
@@ -490,7 +490,7 @@ pub fn write_psd_bytes(doc: &CanvasDoc) -> Result<Vec<u8>, String> {
         }
         if let Some((mrect, _, _, mbytes)) = &fl.mask_info {
             if wide {
-                // Layer masks follow the document depth in Photoshop files.
+                // Layer masks follow the document depth in PSD files.
                 let wide_mask: Vec<u16> = mbytes.iter().map(|&v| v as u16 * 257).collect();
                 ch_blobs.push((-2, encode_channel_packbits16(&wide_mask, mrect.w, mrect.h)));
             } else {
@@ -595,9 +595,9 @@ pub fn write_psd_bytes(doc: &CanvasDoc) -> Result<Vec<u8>, String> {
 
     let mut layer_mask_section = Vec::new();
     if wide {
-        // Photoshop keeps high-bit-depth layer records in an Lr16 tagged block and leaves the
+        // PSD keeps high-bit-depth layer records in an Lr16 tagged block and leaves the
         // ordinary layer-info section empty. Reading either placement is supported, but writing
-        // the Photoshop layout keeps files editable in Photoshop itself.
+        // the standard layout keeps files editable in other PSD editors.
         layer_mask_section.extend_from_slice(&0_u32.to_be_bytes()); // empty layer info
         layer_mask_section.extend_from_slice(&0_u32.to_be_bytes()); // global layer mask info
         layer_mask_section.extend_from_slice(b"8BIM");
@@ -900,7 +900,7 @@ pub fn read_psd_bytes(data: &[u8], doc_name: impl Into<String>) -> Result<Canvas
         if ordinary_end > lm_end {
             return Err("PSD layer info exceeds its section".to_string());
         }
-        // Photoshop-written 16-bit files leave the ordinary layer info empty (or with a zero
+        // Some 16-bit PSD files leave the ordinary layer info empty (or with a zero
         // count) and put the real records in an `Lr16` tagged block after the global mask info.
         let (body_start, body_end) =
             find_lr16_block(&cur, ordinary_end, lm_end).unwrap_or((cur.pos, ordinary_end));
@@ -1378,7 +1378,7 @@ mod tests {
         assert_eq!(&bytes[22..24], &16_u16.to_be_bytes());
         assert!(
             bytes.windows(4).any(|window| window == b"Lr16"),
-            "16-bit layer records must be in the Photoshop-readable Lr16 block"
+            "16-bit layer records must be in the Lr16 block"
         );
         let loaded = read_psd_bytes(&bytes, "Wide").unwrap();
         assert_eq!(loaded.bit_depth, BitDepth::Sixteen);

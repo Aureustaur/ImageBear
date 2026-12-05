@@ -1,4 +1,4 @@
-//! Top CS6 menu bar (File, Edit, Image, Layer, Select, Filter, View, Help).
+//! Top menu bar (File, Edit, Image, Layer, Select, Filter, View, Help).
 
 use std::path::PathBuf;
 
@@ -7,7 +7,7 @@ use editor_core::{AdjustmentOp, CanvasDoc, FilterOp, LayerStyles};
 use crate::panels::dialogs::StyleTab;
 use crate::recent_files::display_name;
 use crate::shortcuts::{ShortcutAction, ShortcutSettings};
-use crate::theme::Cs6Brightness;
+use crate::theme::ThemeBrightness;
 use crate::viewport::{RulerUnit, TransformQuickOp, ViewportState};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -73,7 +73,7 @@ pub enum MenuAction {
     TrimTransparent,
     StampVisible,
     FlattenImage,
-    SetTheme(Cs6Brightness),
+    SetTheme(ThemeBrightness),
     SetUiScale(f32),
     ShowPreferences,
     ShowSystemInfo,
@@ -90,7 +90,7 @@ pub fn show_menu_bar(
     viewport: &mut ViewportState,
     right_dock_open: &mut bool,
     timeline_open: &mut bool,
-    brightness: Cs6Brightness,
+    brightness: ThemeBrightness,
     last_filter: Option<FilterOp>,
     ui_scale: f32,
     recent_files: &[PathBuf],
@@ -110,7 +110,7 @@ pub fn show_menu_bar(
         // vector paw here and the PNG stays reserved for the window icon and start page.
         let (logo_rect, logo_resp) =
             ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
-        crate::icons::draw_paw_logo(ui.painter(), logo_rect, crate::theme::CS6_LOGO_PAW);
+        crate::icons::draw_paw_logo(ui.painter(), logo_rect, crate::theme::THEME_LOGO_PAW);
         logo_resp.on_hover_text("ImageBear");
         ui.add_space(6.0);
 
@@ -1287,7 +1287,7 @@ pub fn show_menu_bar(
                 ui.close();
             }
             ui.menu_button("Interface Theme", |ui| {
-                for b in Cs6Brightness::ALL {
+                for b in ThemeBrightness::ALL {
                     if ui.selectable_label(brightness == b, b.label()).clicked() {
                         action = MenuAction::SetTheme(b);
                         ui.close();

@@ -57,7 +57,7 @@ impl ExportFormat {
             Self::Tga => "TGA",
             Self::Ico => "ICO (<=256px Icon)",
             Self::Svg => "SVG (Vector & Text Layers)",
-            Self::Psd => "PSD (Layered Photoshop)",
+            Self::Psd => "PSD (Layered)",
             Self::Rpsd => "RPSD (Native Lossless)",
         }
     }

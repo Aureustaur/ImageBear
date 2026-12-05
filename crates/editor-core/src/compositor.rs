@@ -933,7 +933,7 @@ fn composite_styled_tile_grid(
                 bout[oidx] = (base_a * layer.opacity).clamp(0.0, 1.0);
             }
 
-            // 1. Drop Shadow (behind body, knocked out by layer silhouette like CS6 default)
+            // 1. Drop Shadow (behind body, knocked out by layer silhouette like the default)
             if let Some(ds_buf) = &drop_alpha {
                 let da = ds_buf[pidx] * (1.0 - base_a) * layer.opacity * clip_f;
                 if da > 1e-4 {

@@ -1,4 +1,4 @@
-//! CS6 Essentials 3-Pane Tabbed Right Dock (Color|Swatches, Adjustments|Styles,
+//! 3-Pane Tabbed Right Dock (Color|Swatches, Adjustments|Styles,
 //! Layers|History|Navigator|Channels|Paths) plus the collapsible vertical Mini Icon Rail.
 
 use editor_core::document::{LayerAlign, LayerDistribute, LayerSelectionMode};
@@ -16,8 +16,8 @@ use crate::preferences::{
     MAX_HISTORY_MEMORY_MB, MAX_HISTORY_STATES, MIN_HISTORY_MEMORY_MB, MIN_HISTORY_STATES,
 };
 use crate::theme::{
-    CS6_ACCENT, CS6_BORDER, CS6_DIVIDER, CS6_GUIDE_CYAN, CS6_SURFACE_ALT, CS6_TAB_ACTIVE,
-    CS6_TAB_INACTIVE, CS6_TEXT, CS6_TEXT_MUTED, CS6_WELL_BG,
+    THEME_ACCENT, THEME_BORDER, THEME_DIVIDER, THEME_GUIDE_CYAN, THEME_SURFACE_ALT,
+    THEME_TAB_ACTIVE, THEME_TAB_INACTIVE, THEME_TEXT, THEME_TEXT_MUTED, THEME_WELL_BG,
 };
 use crate::viewport::ViewportState;
 
@@ -165,20 +165,20 @@ impl Default for RightDockState {
     }
 }
 
-fn cs6_tab_bar<T: Copy + PartialEq>(ui: &mut egui::Ui, current: &mut T, tabs: &[(T, &str)]) {
+fn dock_tab_bar<T: Copy + PartialEq>(ui: &mut egui::Ui, current: &mut T, tabs: &[(T, &str)]) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for &(val, label) in tabs {
             let active = *current == val;
             let fill = if active {
-                CS6_TAB_ACTIVE
+                THEME_TAB_ACTIVE
             } else {
-                CS6_TAB_INACTIVE
+                THEME_TAB_INACTIVE
             };
             let txt_col = if active {
                 Color32::WHITE
             } else {
-                CS6_TEXT_MUTED
+                THEME_TEXT_MUTED
             };
             let btn = egui::Button::new(egui::RichText::new(label).small().color(txt_col))
                 .fill(fill)
@@ -190,7 +190,7 @@ fn cs6_tab_bar<T: Copy + PartialEq>(ui: &mut egui::Ui, current: &mut T, tabs: &[
                 })
                 .stroke(Stroke::new(
                     1.0,
-                    if active { CS6_BORDER } else { CS6_DIVIDER },
+                    if active { THEME_BORDER } else { THEME_DIVIDER },
                 ));
             if ui.add(btn).clicked() {
                 *current = val;
@@ -200,11 +200,11 @@ fn cs6_tab_bar<T: Copy + PartialEq>(ui: &mut egui::Ui, current: &mut T, tabs: &[
     let r = ui.available_rect_before_wrap();
     ui.painter().line_segment(
         [pos2(r.min.x, r.min.y), pos2(r.max.x, r.min.y)],
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
     );
 }
 
-/// Thin 28px CS6 Mini Icon Rail along the right edge for quick switching/opening panels.
+/// Thin 28px Mini Icon Rail along the right edge for quick switching/opening panels.
 pub fn show_mini_dock_rail(ui: &mut egui::Ui, state: &mut RightDockState, dock_open: &mut bool) {
     ui.vertical_centered(|ui| {
         ui.add_space(4.0);
@@ -458,8 +458,8 @@ pub fn show_right_dock(
 ) -> RightDockAction {
     let mut action = RightDockAction::None;
 
-    // 1. Top Pane: Color | Swatches (always visible like CS6)
-    cs6_tab_bar(
+    // 1. Top Pane: Color | Swatches (always visible)
+    dock_tab_bar(
         ui,
         &mut state.top_tab,
         &[
@@ -477,7 +477,7 @@ pub fn show_right_dock(
     ui.separator();
 
     // 2. Middle Pane: Adjustments | Styles
-    cs6_tab_bar(
+    dock_tab_bar(
         ui,
         &mut state.mid_tab,
         &[
@@ -501,7 +501,7 @@ pub fn show_right_dock(
     ui.separator();
 
     // 3. Bottom Pane (expands to fill remaining height): Layers | History | Navigator
-    cs6_tab_bar(
+    dock_tab_bar(
         ui,
         &mut state.bot_tab,
         &[
@@ -549,15 +549,15 @@ fn show_mask_panel(ui: &mut egui::Ui, doc: &mut CanvasDoc) {
     let enabled = active.mask_enabled;
     let painting = doc.paint_target == PaintTarget::LayerMask;
 
-    ui.label(egui::RichText::new("Layer Mask").strong().color(CS6_TEXT));
-    ui.label(egui::RichText::new(&name).small().color(CS6_TEXT_MUTED));
+    ui.label(egui::RichText::new("Layer Mask").strong().color(THEME_TEXT));
+    ui.label(egui::RichText::new(&name).small().color(THEME_TEXT_MUTED));
     ui.add_space(4.0);
 
     if !has_mask {
         ui.label(
             egui::RichText::new("This layer has no mask.")
                 .small()
-                .color(CS6_TEXT_MUTED),
+                .color(THEME_TEXT_MUTED),
         );
         ui.horizontal_wrapped(|ui| {
             if ui.button("Add Reveal All").clicked() {
@@ -600,7 +600,7 @@ fn show_mask_panel(ui: &mut egui::Ui, doc: &mut CanvasDoc) {
     painter.rect_stroke(
         rect,
         1.0,
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
         egui::StrokeKind::Inside,
     );
     if !enabled {
@@ -772,7 +772,7 @@ fn show_adjustments_grid(ui: &mut egui::Ui) -> Option<AdjustmentOp> {
         ),
     ];
 
-    egui::Grid::new("cs6_adj_grid")
+    egui::Grid::new("adjustment_grid")
         .spacing([3.0, 3.0])
         .show(ui, |ui| {
             for (idx, (icon, tip, op)) in items.into_iter().enumerate() {
@@ -884,7 +884,7 @@ fn show_style_presets_grid(ui: &mut egui::Ui, doc: &mut CanvasDoc) {
         ),
     ];
 
-    egui::Grid::new("cs6_style_presets")
+    egui::Grid::new("style_presets")
         .spacing([4.0, 4.0])
         .show(ui, |ui| {
             for (idx, (label, swatch_col, style)) in presets.into_iter().enumerate() {
@@ -894,7 +894,7 @@ fn show_style_presets_grid(ui: &mut egui::Ui, doc: &mut CanvasDoc) {
                 ui.painter().rect_stroke(
                     r,
                     CornerRadius::same(2),
-                    Stroke::new(1.0, CS6_BORDER),
+                    Stroke::new(1.0, THEME_BORDER),
                     egui::StrokeKind::Inside,
                 );
                 if idx == 7 {
@@ -998,11 +998,11 @@ fn show_history_pane(
                 let is_current = state_idx == current_idx;
                 let is_future = state_idx > current_idx;
                 let color = if is_future {
-                    CS6_TEXT_MUTED
+                    THEME_TEXT_MUTED
                 } else if is_current {
                     Color32::WHITE
                 } else {
-                    CS6_TEXT
+                    THEME_TEXT
                 };
                 if !locked
                     && ui
@@ -1025,7 +1025,7 @@ fn show_history_pane(
 fn draw_channel_thumb(ui: &mut egui::Ui, tw: u32, th: u32, rgba: &[u8], band: Option<usize>) {
     let (rect, _) = ui.allocate_exact_size(vec2(34.0, 24.0), Sense::hover());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 1.0, CS6_WELL_BG);
+    painter.rect_filled(rect, 1.0, THEME_WELL_BG);
     let cw = rect.width() / tw.max(1) as f32;
     let ch = rect.height() / th.max(1) as f32;
     for y in 0..th {
@@ -1058,7 +1058,7 @@ fn draw_channel_thumb(ui: &mut egui::Ui, tw: u32, th: u32, rgba: &[u8], band: Op
     painter.rect_stroke(
         rect,
         1.0,
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
         egui::StrokeKind::Inside,
     );
 }
@@ -1095,7 +1095,7 @@ fn draw_alpha_thumb(ui: &mut egui::Ui, selection: &editor_core::SelectionMask) {
     painter.rect_stroke(
         rect,
         1.0,
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
         egui::StrokeKind::Inside,
     );
 }
@@ -1109,7 +1109,7 @@ fn show_channels_pane(ui: &mut egui::Ui, doc: &mut CanvasDoc, state: &mut Channe
     }
 
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Channels").strong().color(CS6_TEXT));
+        ui.label(egui::RichText::new("Channels").strong().color(THEME_TEXT));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.weak(format!("{} alpha", doc.saved_selections.len()));
         });
@@ -1117,7 +1117,7 @@ fn show_channels_pane(ui: &mut egui::Ui, doc: &mut CanvasDoc, state: &mut Channe
     ui.label(
         egui::RichText::new("RGB channels and saved selections")
             .small()
-            .color(CS6_TEXT_MUTED),
+            .color(THEME_TEXT_MUTED),
     );
     ui.add_space(2.0);
 
@@ -1156,7 +1156,7 @@ fn show_channels_pane(ui: &mut egui::Ui, doc: &mut CanvasDoc, state: &mut Channe
         ui.label(
             egui::RichText::new("Brush adds, Eraser subtracts. Press Q to exit.")
                 .small()
-                .color(CS6_GUIDE_CYAN),
+                .color(THEME_GUIDE_CYAN),
         );
     }
     if toggle_quick_mask {
@@ -1168,7 +1168,7 @@ fn show_channels_pane(ui: &mut egui::Ui, doc: &mut CanvasDoc, state: &mut Channe
         ui.label(
             egui::RichText::new("No alpha channels yet. Save a selection to create one.")
                 .small()
-                .color(CS6_TEXT_MUTED),
+                .color(THEME_TEXT_MUTED),
         );
     }
 
@@ -1287,21 +1287,21 @@ fn draw_path_thumb(ui: &mut egui::Ui, doc: &CanvasDoc, path: &SavedPath) {
             painter.rect_filled(
                 Rect::from_center_size(map(p.pos), vec2(2.0, 2.0)),
                 0.0,
-                CS6_TEXT,
+                THEME_TEXT,
             );
         }
     }
     painter.rect_stroke(
         rect,
         1.0,
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
         egui::StrokeKind::Inside,
     );
 }
 
 fn show_paths_pane(ui: &mut egui::Ui, doc: &mut CanvasDoc, state: &mut PathsPanelState) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Paths").strong().color(CS6_TEXT));
+        ui.label(egui::RichText::new("Paths").strong().color(THEME_TEXT));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.weak(format!("{} saved", doc.saved_paths.len()));
         });
@@ -1309,20 +1309,20 @@ fn show_paths_pane(ui: &mut egui::Ui, doc: &mut CanvasDoc, state: &mut PathsPane
     ui.label(
         egui::RichText::new("Work path and reusable vector paths")
             .small()
-            .color(CS6_TEXT_MUTED),
+            .color(THEME_TEXT_MUTED),
     );
     ui.add_space(2.0);
 
     if let Some(work) = doc.work_path.clone() {
         ui.horizontal(|ui| {
             draw_path_thumb(ui, doc, &work);
-            ui.label(egui::RichText::new("Work Path").color(CS6_TEXT));
+            ui.label(egui::RichText::new("Work Path").color(THEME_TEXT));
         });
     } else {
         ui.label(
             egui::RichText::new("No work path. Draw with the Pen tool or create one below.")
                 .small()
-                .color(CS6_TEXT_MUTED),
+                .color(THEME_TEXT_MUTED),
         );
     }
 
@@ -1375,7 +1375,7 @@ fn show_paths_pane(ui: &mut egui::Ui, doc: &mut CanvasDoc, state: &mut PathsPane
         ui.label(
             egui::RichText::new("No saved paths yet.")
                 .small()
-                .color(CS6_TEXT_MUTED),
+                .color(THEME_TEXT_MUTED),
         );
     }
     let paths = doc.saved_paths.clone();
@@ -1435,7 +1435,7 @@ fn show_navigator_pane(
         let scale = (avail_w / tex_sz.x).min(120.0 / tex_sz.y);
         let draw_sz = tex_sz * scale;
         let (rect, resp) = ui.allocate_exact_size(draw_sz, Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, CS6_WELL_BG);
+        ui.painter().rect_filled(rect, 0.0, THEME_WELL_BG);
         ui.painter().image(
             nav_tex.id(),
             rect,
@@ -1666,17 +1666,17 @@ fn show_layers_pane(
         ui.label(
             egui::RichText::new("[Alt+Click Mask: Solo View]")
                 .small()
-                .color(CS6_GUIDE_CYAN),
+                .color(THEME_GUIDE_CYAN),
         );
     } else if active_has_mask && doc.paint_target == PaintTarget::LayerMask {
         ui.label(
             egui::RichText::new("Target: Mask (Shift=Toggle, Alt=Solo)")
                 .small()
-                .color(CS6_GUIDE_CYAN),
+                .color(THEME_GUIDE_CYAN),
         );
     }
 
-    // Reserve 30px at bottom for the pinned CS6 layer action strip.
+    // Reserve 30px at bottom for the pinned layer action strip.
     let list_max_h = (ui.available_height() - 30.0).max(90.0);
 
     let mut rows = Vec::new();
@@ -1707,17 +1707,17 @@ fn show_layers_pane(
                 let is_active = row.id == doc.active_layer_id;
                 let is_selected = doc.is_layer_selected(row.id);
                 let row_fill = if is_active {
-                    CS6_ACCENT
+                    THEME_ACCENT
                 } else if is_selected {
                     // A softer shade than the active row keeps the whole selection visible.
                     Color32::from_rgb(50, 66, 82)
                 } else {
-                    CS6_SURFACE_ALT
+                    THEME_SURFACE_ALT
                 };
 
                 let frame_resp = egui::Frame::NONE
                     .fill(row_fill)
-                    .stroke(Stroke::new(1.0, CS6_BORDER))
+                    .stroke(Stroke::new(1.0, THEME_BORDER))
                     .inner_margin(egui::Margin::symmetric(4, 3))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -1737,9 +1737,9 @@ fn show_layers_pane(
                                     UiIcon::EyeClosed
                                 },
                                 if row.visible {
-                                    CS6_TEXT
+                                    THEME_TEXT
                                 } else {
-                                    CS6_TEXT_MUTED
+                                    THEME_TEXT_MUTED
                                 },
                             );
                             if eye_resp.on_hover_text("Toggle Visibility").clicked() {
@@ -1753,7 +1753,7 @@ fn show_layers_pane(
                                     ui.painter(),
                                     Rect::from_center_size(clip_r.center(), vec2(12.0, 12.0)),
                                     UiIcon::ClippingMask,
-                                    CS6_GUIDE_CYAN,
+                                    THEME_GUIDE_CYAN,
                                 );
                             }
 
@@ -1773,7 +1773,7 @@ fn show_layers_pane(
                             };
                             let (thumb_r, thumb_resp) =
                                 ui.allocate_exact_size(thumb_sz, Sense::click());
-                            ui.painter().rect_filled(thumb_r, 1.0, CS6_WELL_BG);
+                            ui.painter().rect_filled(thumb_r, 1.0, THEME_WELL_BG);
                             if let Some(tex) = thumbs.layer_thumbs.get(&row.id) {
                                 ui.painter().image(
                                     tex.id(),
@@ -1786,7 +1786,7 @@ fn show_layers_pane(
                                     ui.painter(),
                                     Rect::from_center_size(thumb_r.center(), vec2(16.0, 16.0)),
                                     row.kind_icon,
-                                    CS6_TEXT,
+                                    THEME_TEXT,
                                 );
                             }
                             ui.painter().rect_stroke(
@@ -1797,7 +1797,7 @@ fn show_layers_pane(
                                     if content_active {
                                         Color32::WHITE
                                     } else {
-                                        CS6_BORDER
+                                        THEME_BORDER
                                     },
                                 ),
                                 egui::StrokeKind::Inside,
@@ -1831,7 +1831,7 @@ fn show_layers_pane(
                                 // Long layer names must never widen the dock.
                                 let name_resp = ui.add(
                                     egui::Label::new(
-                                        egui::RichText::new(&row.name).color(CS6_TEXT),
+                                        egui::RichText::new(&row.name).color(THEME_TEXT),
                                     )
                                     .sense(Sense::click_and_drag())
                                     .truncate(),
@@ -1901,9 +1901,9 @@ fn show_layers_pane(
                                     Stroke::new(
                                         1.4,
                                         if mask_solo || mask_active {
-                                            CS6_GUIDE_CYAN
+                                            THEME_GUIDE_CYAN
                                         } else {
-                                            CS6_BORDER
+                                            THEME_BORDER
                                         },
                                     ),
                                     egui::StrokeKind::Outside,
@@ -2094,7 +2094,7 @@ fn show_layers_pane(
                         ui.painter().rect_stroke(
                             row_rect,
                             CornerRadius::same(2),
-                            Stroke::new(2.0, CS6_GUIDE_CYAN),
+                            Stroke::new(2.0, THEME_GUIDE_CYAN),
                             egui::StrokeKind::Inside,
                         );
                         DropAction::IntoGroup {
@@ -2223,7 +2223,7 @@ fn show_layers_pane(
         }
     }
 
-    // Bottom CS6 Layers Icon Action Strip
+    // Bottom Layers Icon Action Strip
     ui.separator();
     ui.horizontal_wrapped(|ui| {
         if !is_group
@@ -2354,7 +2354,7 @@ fn show_layers_pane(
 
 fn draw_drop_line(ui: &egui::Ui, left: Pos2, right_x: f32, y: f32) {
     let rect = Rect::from_min_max(pos2(left.x, y - 1.0), pos2(right_x, y + 1.0));
-    ui.painter().rect_filled(rect, 0.0, CS6_GUIDE_CYAN);
+    ui.painter().rect_filled(rect, 0.0, THEME_GUIDE_CYAN);
     ui.painter()
-        .circle_filled(pos2(left.x + 3.0, y), 3.0, CS6_GUIDE_CYAN);
+        .circle_filled(pos2(left.x + 3.0, y), 3.0, THEME_GUIDE_CYAN);
 }

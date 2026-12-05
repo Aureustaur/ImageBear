@@ -49,7 +49,7 @@ impl Default for RasterLayer {
 pub struct GroupLayer {
     pub children: Vec<Layer>,
     pub expanded: bool,
-    /// When `true` (default CS6 behavior), child blend modes interact with layers below the group.
+    /// When `true` (default behavior), child blend modes interact with layers below the group.
     pub pass_through: bool,
 }
 

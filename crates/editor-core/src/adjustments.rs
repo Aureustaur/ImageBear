@@ -57,7 +57,7 @@ pub enum AdjustmentOp {
     Posterize {
         levels: u8,
     },
-    /// CS6 Photo Filter: tints toward a color at `density` (0..=1).
+    /// Photo Filter: tints toward a color at `density` (0..=1).
     PhotoFilter {
         color: [u8; 3],
         density: f32,

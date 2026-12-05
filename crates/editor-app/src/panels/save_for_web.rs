@@ -1,4 +1,4 @@
-//! CS6-style "Save for Web" (`Ctrl+Alt+Shift+S`) modal dialog with live Original / Optimized / 2-Up
+//! "Save for Web" (`Ctrl+Alt+Shift+S`) modal dialog with live Original / Optimized / 2-Up
 //! preview, format/type picker, transparency & matte controls, PNG-8 Color Table, and export sizing.
 
 use std::time::Duration;
@@ -15,7 +15,8 @@ use egui::{
 
 use crate::preferences::Preferences;
 use crate::theme::{
-    CS6_ACCENT, CS6_BAR_BG, CS6_BORDER, CS6_PANEL_BG, CS6_TEXT, CS6_TEXT_MUTED, CS6_WELL_BG,
+    THEME_ACCENT, THEME_BAR_BG, THEME_BORDER, THEME_PANEL_BG, THEME_TEXT, THEME_TEXT_MUTED,
+    THEME_WELL_BG,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -621,7 +622,7 @@ pub fn show_save_for_web_modal(
                                             "R: --  G: --  B: --  |  Alpha: --  Hex: --",
                                         )
                                         .size(11.0)
-                                        .color(CS6_TEXT_MUTED),
+                                        .color(THEME_TEXT_MUTED),
                                     );
                                 }
                             }
@@ -671,7 +672,7 @@ pub fn show_save_for_web_modal(
                     let save_btn = egui::Button::new(
                         egui::RichText::new("  Save...  ").strong().color(Color32::WHITE),
                     )
-                    .fill(CS6_ACCENT);
+                    .fill(THEME_ACCENT);
                     if ui.add_enabled(dlg.result.is_some(), save_btn).clicked()
                         && let Some(res) = &dlg.result
                     {
@@ -763,7 +764,7 @@ fn show_preview_pane(
     }
 
     let painter = ui.painter_at(canvas_rect);
-    painter.rect_filled(canvas_rect, 0.0, CS6_WELL_BG);
+    painter.rect_filled(canvas_rect, 0.0, THEME_WELL_BG);
 
     let draw_size = vec2(img_dims.0 as f32 * *zoom, img_dims.1 as f32 * *zoom);
     let img_center = canvas_rect.center() + *pan;
@@ -789,17 +790,17 @@ fn show_preview_pane(
     painter.rect_stroke(
         canvas_rect,
         0.0,
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
         egui::StrokeKind::Inside,
     );
 
-    // Footer caption bar (matching CS6 metadata strip under preview)
+    // Footer caption bar (metadata strip under preview)
     let fp = ui.painter_at(footer_rect);
-    fp.rect_filled(footer_rect, 0.0, CS6_BAR_BG);
+    fp.rect_filled(footer_rect, 0.0, THEME_BAR_BG);
     fp.rect_stroke(
         footer_rect,
         0.0,
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
         egui::StrokeKind::Inside,
     );
     fp.text(
@@ -807,7 +808,7 @@ fn show_preview_pane(
         egui::Align2::LEFT_CENTER,
         caption,
         egui::FontId::proportional(11.0),
-        CS6_TEXT,
+        THEME_TEXT,
     );
 
     if let Some(pos) = resp.hover_pos()
@@ -830,8 +831,8 @@ fn show_preview_pane(
 fn show_right_controls(ui: &mut egui::Ui, dlg: &mut SaveForWebDialog) {
     // 1. Preset & Type Picker
     egui::Frame::group(ui.style())
-        .fill(CS6_PANEL_BG)
-        .stroke(Stroke::new(1.0, CS6_BORDER))
+        .fill(THEME_PANEL_BG)
+        .stroke(Stroke::new(1.0, THEME_BORDER))
         .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -908,7 +909,7 @@ fn show_right_controls(ui: &mut egui::Ui, dlg: &mut SaveForWebDialog) {
                     ui.painter().rect_stroke(
                         sw,
                         CornerRadius::same(2),
-                        Stroke::new(1.0, CS6_BORDER),
+                        Stroke::new(1.0, THEME_BORDER),
                         egui::StrokeKind::Inside,
                     );
                 }
@@ -1005,8 +1006,8 @@ fn show_right_controls(ui: &mut egui::Ui, dlg: &mut SaveForWebDialog) {
     {
         ui.add_space(6.0);
         egui::Frame::group(ui.style())
-            .fill(CS6_PANEL_BG)
-            .stroke(Stroke::new(1.0, CS6_BORDER))
+            .fill(THEME_PANEL_BG)
+            .stroke(Stroke::new(1.0, THEME_BORDER))
             .inner_margin(Margin::same(8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1076,8 +1077,8 @@ fn show_right_controls(ui: &mut egui::Ui, dlg: &mut SaveForWebDialog) {
     // 3. Image Size Section
     ui.add_space(6.0);
     egui::Frame::group(ui.style())
-        .fill(CS6_PANEL_BG)
-        .stroke(Stroke::new(1.0, CS6_BORDER))
+        .fill(THEME_PANEL_BG)
+        .stroke(Stroke::new(1.0, THEME_BORDER))
         .inner_margin(Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1170,8 +1171,8 @@ fn show_right_controls(ui: &mut egui::Ui, dlg: &mut SaveForWebDialog) {
     if dlg.source_frames.len() > 1 || dlg.opts.format.supports_animation() {
         ui.add_space(6.0);
         egui::Frame::group(ui.style())
-            .fill(CS6_PANEL_BG)
-            .stroke(Stroke::new(1.0, CS6_BORDER))
+            .fill(THEME_PANEL_BG)
+            .stroke(Stroke::new(1.0, THEME_BORDER))
             .inner_margin(Margin::same(8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());

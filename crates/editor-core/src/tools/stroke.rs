@@ -13,7 +13,7 @@ use crate::tile::{MaskTile, PixelRect, TILE_PIXELS, TILE_SIZE, Tile, TileCoord};
 
 use super::clamp_finite;
 
-/// Brush tip geometry & texture style for CS6-style presets.
+/// Brush tip geometry & texture style for brush presets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BrushTipShape {
     Round,
@@ -119,7 +119,7 @@ impl Default for BrushSettings {
     }
 }
 
-/// Named CS6-style brush preset with category and full brush settings.
+/// Named brush preset with category and full brush settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BrushPreset {
     pub name: &'static str,
@@ -127,7 +127,7 @@ pub struct BrushPreset {
     pub settings: BrushSettings,
 }
 
-/// Built-in CS6-style named brush presets.
+/// Built-in named brush presets.
 pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
     BrushPreset {
         name: "Hard Round",
@@ -518,7 +518,7 @@ fn color_matches_background(a: ColorRgba8, b: ColorRgba8, tolerance: u8) -> bool
 }
 
 /// Builds the per-dab mask used by the Background Eraser from the composited image, so layer
-/// effects and colors above the active layer are respected like Photoshop's sampled colors.
+/// effects and colors above the active layer are included in the sampled colors.
 fn background_erase_mask(
     doc: &CanvasDoc,
     dab: PixelRect,

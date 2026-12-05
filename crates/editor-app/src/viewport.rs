@@ -18,7 +18,7 @@ use crate::canvas_cache::{CanvasTextureCache, clamped_tile_doc_rect};
 use crate::icons::draw_brush_preview;
 use crate::panels::options_bar::{ToolOptions, show_exposure_modes, show_filter_brush_modes};
 use crate::theme::{
-    CS6_BORDER, CS6_CANVAS_BG, CS6_GUIDE_CYAN, CS6_PANEL_BG, CS6_TEXT, CS6_TEXT_MUTED,
+    THEME_BORDER, THEME_CANVAS_BG, THEME_GUIDE_CYAN, THEME_PANEL_BG, THEME_TEXT, THEME_TEXT_MUTED,
 };
 
 const RULER_THICKNESS: f32 = 20.0;
@@ -304,7 +304,7 @@ fn show_percent_slider_range(
     }
 }
 
-/// Photoshop-style size row: an editable value aligned right, with the slider directly below it.
+/// Compact size row: an editable value aligned right, with the slider directly below it.
 fn show_brush_hud_size(ui: &mut egui::Ui, diameter: &mut f32) -> bool {
     ui.horizontal(|ui| {
         ui.label("Size:");
@@ -328,7 +328,7 @@ fn show_brush_hud_size(ui: &mut egui::Ui, diameter: &mut f32) -> bool {
     .changed()
 }
 
-/// Photoshop-style hardness row with the same value-plus-slider pairing as size.
+/// Compact hardness row with the same value-plus-slider pairing as size.
 fn show_brush_hud_hardness(ui: &mut egui::Ui, hardness: &mut f32) -> bool {
     let mut percent = *hardness * 100.0;
     ui.horizontal(|ui| {
@@ -377,10 +377,17 @@ fn show_brush_hud_preset_cell(
     ui.painter().rect_stroke(
         rect,
         2.0,
-        Stroke::new(1.0, if selected { CS6_GUIDE_CYAN } else { CS6_BORDER }),
+        Stroke::new(
+            1.0,
+            if selected {
+                THEME_GUIDE_CYAN
+            } else {
+                THEME_BORDER
+            },
+        ),
         egui::StrokeKind::Inside,
     );
-    draw_brush_preview(ui.painter(), rect.shrink(4.0), settings, CS6_TEXT);
+    draw_brush_preview(ui.painter(), rect.shrink(4.0), settings, THEME_TEXT);
     response
         .on_hover_text(format!("{name} - {:.0}px", settings.diameter))
         .clicked()
@@ -418,7 +425,7 @@ fn show_brush_hud_presets(ui: &mut egui::Ui, opts: &mut ToolOptions) -> bool {
                 ui.label(
                     egui::RichText::new("My Brushes")
                         .small()
-                        .color(CS6_TEXT_MUTED),
+                        .color(THEME_TEXT_MUTED),
                 );
                 egui::Grid::new("brush_hud_custom_presets")
                     .spacing([4.0, 4.0])
@@ -493,7 +500,7 @@ fn show_brush_hud_live_preview(ui: &mut egui::Ui, settings: BrushSettings) {
     painter.rect_stroke(
         rect,
         2.0,
-        Stroke::new(1.0, CS6_BORDER),
+        Stroke::new(1.0, THEME_BORDER),
         egui::StrokeKind::Inside,
     );
 
@@ -502,9 +509,9 @@ fn show_brush_hud_live_preview(ui: &mut egui::Ui, settings: BrushSettings) {
     let step = (settings.spacing.clamp(0.01, 4.0) * tip_side).max(1.0);
     let strength = (settings.opacity * settings.flow).clamp(0.2, 1.0);
     let color = Color32::from_rgba_unmultiplied(
-        CS6_TEXT.r(),
-        CS6_TEXT.g(),
-        CS6_TEXT.b(),
+        THEME_TEXT.r(),
+        THEME_TEXT.g(),
+        THEME_TEXT.b(),
         (strength * 255.0) as u8,
     );
 
@@ -769,7 +776,7 @@ impl ViewportState {
         }
     }
 
-    /// Ends the open session the way Photoshop does when another tool takes over: a transform or
+    /// Ends the open session the way the editor does when another tool takes over: a transform or
     /// crop commits, a stroke finishes. Returns whether a session was open.
     pub fn commit_edit_session(
         &mut self,
@@ -1124,7 +1131,7 @@ impl ViewportState {
         status_message: &mut Option<String>,
     ) -> ViewportAction {
         let full_rect = ui.available_rect_before_wrap();
-        ui.painter().rect_filled(full_rect, 0.0, CS6_CANVAS_BG);
+        ui.painter().rect_filled(full_rect, 0.0, THEME_CANVAS_BG);
 
         let ruler_offset = if self.show_rulers {
             RULER_THICKNESS
@@ -1510,7 +1517,7 @@ impl ViewportState {
 
         // Cyan guides overlay.
         if self.show_guides {
-            let guide_stroke = Stroke::new(1.0, CS6_GUIDE_CYAN);
+            let guide_stroke = Stroke::new(1.0, THEME_GUIDE_CYAN);
             for guide in &doc.guides {
                 match guide.axis {
                     GuideAxis::Horizontal => {
@@ -1559,7 +1566,7 @@ impl ViewportState {
             self.draw_rulers(ui, doc, full_rect, canvas_rect, pointer_pos);
         }
 
-        // Context-sensitive CS6 right-click canvas menu.
+        // Context-sensitive right-click canvas menu.
         let mut vp_action = ViewportAction::None;
         let has_transform = self.free_transform.is_some();
         let has_pen = !self.pen_points.is_empty();
@@ -1814,7 +1821,7 @@ impl ViewportState {
                 }
             }
             ToolId::Crop => {
-                // Exact pixel size (Photoshop's crop W/H fields) wins over any aspect ratio.
+                // Exact pixel size (crop W/H fields) wins over any aspect ratio.
                 let target = opts
                     .crop
                     .target_size
@@ -2688,7 +2695,7 @@ impl ViewportState {
             return;
         };
         if after.text.is_empty() && edit.created {
-            // Photoshop drops an empty text layer instead of leaving it behind.
+            // An empty text layer is dropped instead of being left behind.
             doc.delete_layer(edit.layer_id);
             return;
         }
@@ -3466,7 +3473,7 @@ impl ViewportState {
                     pos2(ft.quad.corners[3][0], ft.quad.corners[3][1]),
                 ),
             ];
-            let wire = Stroke::new(1.5, CS6_GUIDE_CYAN);
+            let wire = Stroke::new(1.5, THEME_GUIDE_CYAN);
             let diag = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0, 216, 255, 110));
             for k in 0..4 {
                 painter.line_segment([cs[k], cs[(k + 1) % 4]], wire);
@@ -3475,7 +3482,7 @@ impl ViewportState {
             painter.line_segment([cs[1], cs[3]], diag);
             let ctr =
                 self.doc_to_screen(canvas_rect, pos2(ft.quad.center()[0], ft.quad.center()[1]));
-            draw_crosshair(painter, ctr, CS6_GUIDE_CYAN);
+            draw_crosshair(painter, ctr, THEME_GUIDE_CYAN);
 
             for p in cs.iter().copied().chain([
                 cs[0].lerp(cs[1], 0.5),
@@ -3521,7 +3528,7 @@ impl ViewportState {
                 screen_pts.push(p);
             }
             for w in screen_pts.windows(2) {
-                painter.line_segment([w[0], w[1]], Stroke::new(1.5, CS6_GUIDE_CYAN));
+                painter.line_segment([w[0], w[1]], Stroke::new(1.5, THEME_GUIDE_CYAN));
             }
             if let Some(&first) = screen_pts.first() {
                 painter.circle_stroke(first, 4.0, Stroke::new(1.0, Color32::WHITE));
@@ -3545,7 +3552,7 @@ impl ViewportState {
             painter.rect_stroke(
                 Rect::from_min_max(smin, smax),
                 0.0,
-                Stroke::new(1.5, CS6_GUIDE_CYAN),
+                Stroke::new(1.5, THEME_GUIDE_CYAN),
                 egui::StrokeKind::Outside,
             );
         }
@@ -3556,7 +3563,7 @@ impl ViewportState {
             let sb = self.doc_to_screen(canvas_rect, b);
             painter.line_segment([sa, sb], Stroke::new(1.5, Color32::WHITE));
             painter.circle_filled(sa, 4.0, Color32::WHITE);
-            painter.circle_stroke(sb, 4.0, Stroke::new(1.5, CS6_GUIDE_CYAN));
+            painter.circle_stroke(sb, 4.0, Stroke::new(1.5, THEME_GUIDE_CYAN));
         }
 
         // Vector Shape drag preview
@@ -3566,20 +3573,20 @@ impl ViewportState {
             let rect = Rect::from_two_pos(sa, sb);
             match opts.vector_shape.kind {
                 VectorShapeKind::Line => {
-                    painter.line_segment([sa, sb], Stroke::new(1.5, CS6_GUIDE_CYAN));
+                    painter.line_segment([sa, sb], Stroke::new(1.5, THEME_GUIDE_CYAN));
                 }
                 VectorShapeKind::Ellipse => {
                     painter.circle_stroke(
                         rect.center(),
                         rect.width().min(rect.height()) * 0.5,
-                        Stroke::new(1.5, CS6_GUIDE_CYAN),
+                        Stroke::new(1.5, THEME_GUIDE_CYAN),
                     );
                 }
                 _ => {
                     painter.rect_stroke(
                         rect,
                         0.0,
-                        Stroke::new(1.5, CS6_GUIDE_CYAN),
+                        Stroke::new(1.5, THEME_GUIDE_CYAN),
                         egui::StrokeKind::Outside,
                     );
                 }
@@ -3591,7 +3598,7 @@ impl ViewportState {
             for w in self.pen_points.windows(2) {
                 let a = self.doc_to_screen(canvas_rect, pos2(w[0].pos[0], w[0].pos[1]));
                 let b = self.doc_to_screen(canvas_rect, pos2(w[1].pos[0], w[1].pos[1]));
-                painter.line_segment([a, b], Stroke::new(1.5, CS6_GUIDE_CYAN));
+                painter.line_segment([a, b], Stroke::new(1.5, THEME_GUIDE_CYAN));
             }
             if let Some(last) = self.pen_points.last() {
                 let s_last = self.doc_to_screen(canvas_rect, pos2(last.pos[0], last.pos[1]));
@@ -3623,7 +3630,7 @@ impl ViewportState {
                         canvas_rect,
                         pos2(sp.points[i + 1].pos[0], sp.points[i + 1].pos[1]),
                     );
-                    painter.line_segment([a, b], Stroke::new(1.0, CS6_GUIDE_CYAN));
+                    painter.line_segment([a, b], Stroke::new(1.0, THEME_GUIDE_CYAN));
                 }
                 if sp.closed && sp.points.len() >= 2 {
                     let a = self.doc_to_screen(
@@ -3635,7 +3642,7 @@ impl ViewportState {
                     );
                     let b = self
                         .doc_to_screen(canvas_rect, pos2(sp.points[0].pos[0], sp.points[0].pos[1]));
-                    painter.line_segment([a, b], Stroke::new(1.0, CS6_GUIDE_CYAN));
+                    painter.line_segment([a, b], Stroke::new(1.0, THEME_GUIDE_CYAN));
                 }
                 for pt in &sp.points {
                     draw_anchor_and_handles(painter, self, canvas_rect, *pt, false);
@@ -3648,7 +3655,7 @@ impl ViewportState {
             && let Some(tl) = doc.active_layer().and_then(|l| l.as_text())
         {
             let s = self.doc_to_screen(canvas_rect, pos2(tl.pos[0], tl.pos[1]));
-            draw_crosshair(painter, s, CS6_GUIDE_CYAN);
+            draw_crosshair(painter, s, THEME_GUIDE_CYAN);
         }
 
         // Clone / Healing source anchor crosshair + active sample ghost
@@ -3656,7 +3663,7 @@ impl ViewportState {
             && let Some(anc) = self.clone_source_anchor
         {
             let s = self.doc_to_screen(canvas_rect, anc);
-            draw_crosshair(painter, s, CS6_GUIDE_CYAN);
+            draw_crosshair(painter, s, THEME_GUIDE_CYAN);
             if let Some(ActiveToolSession::Clone(cs)) = &self.active_session
                 && let Some(p) = pointer_pos
             {
@@ -3671,7 +3678,7 @@ impl ViewportState {
             && let Some(anc) = self.heal_source_anchor
         {
             let s = self.doc_to_screen(canvas_rect, anc);
-            draw_crosshair(painter, s, CS6_GUIDE_CYAN);
+            draw_crosshair(painter, s, THEME_GUIDE_CYAN);
         }
 
         // Live circular / square brush cursor ring
@@ -3819,14 +3826,14 @@ impl ViewportState {
             pos2(canvas_rect.min.x, full_rect.max.y),
         );
 
-        p.rect_filled(corner, 0.0, CS6_PANEL_BG);
-        p.rect_filled(top_ruler, 0.0, CS6_PANEL_BG);
-        p.rect_filled(left_ruler, 0.0, CS6_PANEL_BG);
+        p.rect_filled(corner, 0.0, THEME_PANEL_BG);
+        p.rect_filled(top_ruler, 0.0, THEME_PANEL_BG);
+        p.rect_filled(left_ruler, 0.0, THEME_PANEL_BG);
 
         let ppu = self.ruler_unit.pixels_per_unit(doc.dpi);
         let step_units = choose_ruler_step(self.zoom * ppu);
         let font = FontId::proportional(9.5);
-        let tick_stroke = Stroke::new(1.0, CS6_TEXT_MUTED);
+        let tick_stroke = Stroke::new(1.0, THEME_TEXT_MUTED);
 
         let doc_x0 = self.screen_to_doc(canvas_rect, canvas_rect.min).x / ppu;
         let doc_x1 = self.screen_to_doc(canvas_rect, canvas_rect.max).x / ppu;
@@ -3845,7 +3852,7 @@ impl ViewportState {
                     Align2::LEFT_TOP,
                     format_unit_val(u),
                     font.clone(),
-                    CS6_TEXT_MUTED,
+                    THEME_TEXT_MUTED,
                 );
             }
             let mid_sx = self
@@ -3879,7 +3886,7 @@ impl ViewportState {
                     Align2::LEFT_TOP,
                     format_unit_val(u),
                     font.clone(),
-                    CS6_TEXT_MUTED,
+                    THEME_TEXT_MUTED,
                 );
             }
             let mid_sy = self
@@ -3899,7 +3906,7 @@ impl ViewportState {
         if let Some(pos) = pointer_pos
             && canvas_rect.contains(pos)
         {
-            let marker = Stroke::new(1.0, CS6_GUIDE_CYAN);
+            let marker = Stroke::new(1.0, THEME_GUIDE_CYAN);
             p.line_segment(
                 [pos2(pos.x, top_ruler.min.y), pos2(pos.x, top_ruler.max.y)],
                 marker,
@@ -3910,7 +3917,7 @@ impl ViewportState {
             );
         }
 
-        let border = Stroke::new(1.0, CS6_BORDER);
+        let border = Stroke::new(1.0, THEME_BORDER);
         p.line_segment(
             [
                 pos2(full_rect.min.x, canvas_rect.min.y),
@@ -4010,12 +4017,12 @@ fn draw_anchor_and_handles(
     if s_in.distance(sp) > 1.5 {
         painter.line_segment([sp, s_in], handle_stroke);
         painter.circle_filled(s_in, 3.0, Color32::WHITE);
-        painter.circle_stroke(s_in, 3.0, Stroke::new(1.0, CS6_GUIDE_CYAN));
+        painter.circle_stroke(s_in, 3.0, Stroke::new(1.0, THEME_GUIDE_CYAN));
     }
     if s_out.distance(sp) > 1.5 {
         painter.line_segment([sp, s_out], handle_stroke);
         painter.circle_filled(s_out, 3.0, Color32::WHITE);
-        painter.circle_stroke(s_out, 3.0, Stroke::new(1.0, CS6_GUIDE_CYAN));
+        painter.circle_stroke(s_out, 3.0, Stroke::new(1.0, THEME_GUIDE_CYAN));
     }
 
     let box_rect = Rect::from_center_size(sp, vec2(6.0, 6.0));
@@ -4023,7 +4030,7 @@ fn draw_anchor_and_handles(
         box_rect,
         0.0,
         if highlight_start {
-            CS6_GUIDE_CYAN
+            THEME_GUIDE_CYAN
         } else {
             Color32::WHITE
         },

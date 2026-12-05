@@ -164,7 +164,7 @@ fn fixed_junk() -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "ascii",
-            b"this is definitely not a photoshop document".to_vec(),
+            b"this is definitely not a layered image document".to_vec(),
         ),
         ("psd-magic-zeros", {
             let mut bytes = b"8BPS".to_vec();
