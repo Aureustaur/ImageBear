@@ -1,4 +1,4 @@
-//! Main PhotoBear eframe application shell: multi-document tabs, CS6 Essentials docks, shortcuts, and dialogs.
+//! Main ImageBear eframe application shell: multi-document tabs, CS6 Essentials docks, shortcuts, and dialogs.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -364,7 +364,7 @@ fn close_tab_decision(tabs: &[DocumentTab], guard: &mut CloseGuard, idx: usize) 
 }
 
 /// Top-level desktop application state.
-pub struct PhotoBearApp {
+pub struct ImageBearApp {
     tabs: Vec<DocumentTab>,
     active_tab: usize,
     /// Last laid-out tab strip rect, so file drops can tell "new tab" from "place as layer".
@@ -460,7 +460,7 @@ pub struct PhotoBearApp {
     x11_available: bool,
 }
 
-impl PhotoBearApp {
+impl ImageBearApp {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         file_drops_available: bool,
@@ -976,9 +976,9 @@ impl PhotoBearApp {
             self.preferences.save();
         }
         self.status_message = Some(if enabled {
-            "Saved documents will reopen when PhotoBear starts".to_string()
+            "Saved documents will reopen when ImageBear starts".to_string()
         } else {
-            "PhotoBear will no longer reopen saved documents on startup".to_string()
+            "ImageBear will no longer reopen saved documents on startup".to_string()
         });
     }
 
@@ -1062,7 +1062,7 @@ impl PhotoBearApp {
             .show(ctx, |ui| {
                 let noun = if count == 1 { "snapshot" } else { "snapshots" };
                 ui.label(format!(
-                    "PhotoBear found {count} autosave {noun} from an unclean exit."
+                    "ImageBear found {count} autosave {noun} from an unclean exit."
                 ));
                 ui.weak(
                     "Your saved files were not changed. Restoring opens them as unsaved copies.",
@@ -1344,7 +1344,7 @@ impl PhotoBearApp {
         self.status_message = Some(if desktop_clipboard {
             copied
         } else {
-            format!("{copied} (PhotoBear clipboard only)")
+            format!("{copied} (ImageBear clipboard only)")
         });
     }
 
@@ -1359,7 +1359,7 @@ impl PhotoBearApp {
         self.status_message = Some(if desktop_clipboard {
             format!("Cut {width}x{height} selection")
         } else {
-            format!("Cut {width}x{height} selection (PhotoBear clipboard only)")
+            format!("Cut {width}x{height} selection (ImageBear clipboard only)")
         });
     }
 
@@ -1529,7 +1529,7 @@ impl PhotoBearApp {
 
         let painter = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
-            egui::Id::unique("photobear_drop_hint"),
+            egui::Id::unique("imagebear_drop_hint"),
         ));
         painter.rect_stroke(
             target,
@@ -3379,7 +3379,7 @@ impl PhotoBearApp {
 
     fn system_info_text(&self) -> String {
         let mut out = format!(
-            "PhotoBear {}\n{}/{} ({} build)\nBackend: {}\nFile drops: {}\nUI scale: {:.2}\n",
+            "ImageBear {}\n{}/{} ({} build)\nBackend: {}\nFile drops: {}\nUI scale: {:.2}\n",
             env!("CARGO_PKG_VERSION"),
             std::env::consts::OS,
             std::env::consts::ARCH,
@@ -3396,7 +3396,7 @@ impl PhotoBearApp {
             if self.file_drops_available {
                 "available"
             } else {
-                "unavailable (set PHOTOBEAR_BACKEND=x11)"
+                "unavailable (set IMAGEBEAR_BACKEND=x11)"
             },
             self.ui_scale,
         );
@@ -3466,7 +3466,7 @@ impl PhotoBearApp {
         }
         let mut open = self.about_open;
         let mut close_clicked = false;
-        egui::Window::new("About PhotoBear")
+        egui::Window::new("About ImageBear")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -3479,10 +3479,10 @@ impl PhotoBearApp {
                         ui.add(egui::Image::new((icon.id(), egui::vec2(64.0, 64.0))));
                     }
                     ui.vertical(|ui| {
-                        ui.heading("PhotoBear");
+                        ui.heading("ImageBear");
                         ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                         ui.add_space(4.0);
-                        ui.label("CS6-style raster & vector photo editor in pure Rust.");
+                        ui.label("CS6-style raster & vector image editor in pure Rust.");
                         ui.weak(
                             "100% local & deterministic — zero AI, zero cloud, zero telemetry.",
                         );
@@ -3508,7 +3508,7 @@ impl PhotoBearApp {
     }
 }
 
-impl Drop for PhotoBearApp {
+impl Drop for ImageBearApp {
     fn drop(&mut self) {
         // A confirmed clean exit removes the marker and snapshots. A crash, panic, or kill
         // leaves the marker behind so the next startup can offer recovery instead.
@@ -3518,7 +3518,7 @@ impl Drop for PhotoBearApp {
     }
 }
 
-impl eframe::App for PhotoBearApp {
+impl eframe::App for ImageBearApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let pal = palette(self.brightness);
@@ -4613,7 +4613,7 @@ mod save_tracking_tests {
     #[test]
     fn save_dispatch_writes_every_supported_format() {
         let dir =
-            std::env::temp_dir().join(format!("photobear-save-dispatch-{}", std::process::id()));
+            std::env::temp_dir().join(format!("imagebear-save-dispatch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create save directory");
         let doc = CanvasDoc::new_blank("Save", 8, 8, Some(ColorRgba8::WHITE));

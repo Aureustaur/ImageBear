@@ -66,7 +66,7 @@ impl WriteJob {
         let (tx, rx) = mpsc::channel();
         let worker_path = path.clone();
         thread::Builder::new()
-            .name("photobear-write".to_string())
+            .name("imagebear-write".to_string())
             .spawn(move || {
                 let result = if kind == WriteKind::Pdf {
                     save_pdf_file(&doc, &worker_path, doc.dpi)
@@ -116,7 +116,7 @@ impl RecoveryJob {
         let (tx, rx) = mpsc::channel();
         let worker_path = path.clone();
         thread::Builder::new()
-            .name("photobear-recovery".to_string())
+            .name("imagebear-recovery".to_string())
             .spawn(move || {
                 let _ = tx.send(save_rpsd_file(&doc, &worker_path));
             })

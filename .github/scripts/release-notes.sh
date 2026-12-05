@@ -106,7 +106,7 @@ fi
 compare_url="https://github.com/${repo}/compare/${compare_base}...${tag}"
 
 {
-  printf '# PhotoBear %s\n\n' "$tag"
+  printf '# ImageBear %s\n\n' "$tag"
   printf '%s\n\n' "$summary"
   printf '## Changes\n\n'
   cat "$changes"

@@ -625,7 +625,7 @@ impl Preferences {
 
     fn to_conf(&self) -> String {
         let mut out = format!(
-            "# PhotoBear settings\nsettings_revision={}\nhistory_states={}\nhistory_memory_mb={}\nautosave_seconds={}\ntexture_cache_mb={}\n",
+            "# ImageBear settings\nsettings_revision={}\nhistory_states={}\nhistory_memory_mb={}\nautosave_seconds={}\ntexture_cache_mb={}\n",
             self.settings_revision,
             self.history_states,
             self.history_memory_mb,
@@ -718,11 +718,12 @@ fn state_file_from(settings: &Path, name: &str) -> PathBuf {
         .join(name)
 }
 
-/// `$PHOTOBEAR_CONFIG` overrides the full file path (portable installs and tests); otherwise
-/// follow the platform's per-user config convention.
+/// `$IMAGEBEAR_CONFIG` overrides the full file path (portable installs and tests); otherwise
+/// follow the platform's per-user config convention. `$PHOTOBEAR_CONFIG` is accepted for
+/// portable installs created before the rename.
 fn settings_path() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("PHOTOBEAR_CONFIG").filter(|value| !value.is_empty()) {
-        return Some(PathBuf::from(path));
+    if let Some(path) = config_override() {
+        return Some(path);
     }
 
     let base = if cfg!(target_os = "windows") {
@@ -734,7 +735,47 @@ fn settings_path() -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
     }?;
-    Some(base.join("photobear").join("settings.conf"))
+    let current = base.join("imagebear");
+    migrate_legacy_settings(&base.join("photobear"), &current);
+    Some(current.join("settings.conf"))
+}
+
+fn config_override() -> Option<PathBuf> {
+    std::env::var_os("IMAGEBEAR_CONFIG")
+        .or_else(|| std::env::var_os("PHOTOBEAR_CONFIG"))
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Copies a pre-rename configuration directory into place once, so preferences,
+/// recent files, and recovery snapshots survive the application rename.
+fn migrate_legacy_settings(legacy: &Path, current: &Path) {
+    let legacy_settings = legacy.join("settings.conf");
+    if current.join("settings.conf").exists() || !legacy_settings.exists() {
+        return;
+    }
+    if fs::create_dir_all(current).is_err() {
+        return;
+    }
+    for name in ["settings.conf", "recent-files", "last-session"] {
+        let source = legacy.join(name);
+        if source.is_file() {
+            let _ = fs::copy(&source, current.join(name));
+        }
+    }
+    let Ok(entries) = fs::read_dir(legacy.join("recovery")) else {
+        return;
+    };
+    let recovery = current.join("recovery");
+    if fs::create_dir_all(&recovery).is_err() {
+        return;
+    }
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() {
+            let _ = fs::copy(&path, recovery.join(entry.file_name()));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -863,7 +904,7 @@ mod tests {
             jpeg_quality: 77,
             jpeg_matte: ColorRgba8::from_rgba(1, 2, 3, 255),
         });
-        prefs.remember_file_path(Path::new("/tmp/PhotoBear Projects/art.psd"));
+        prefs.remember_file_path(Path::new("/tmp/ImageBear Projects/art.psd"));
 
         let text = prefs.to_conf();
         assert!(text.contains("active_tool=dodge_burn"), "{text}");
@@ -871,7 +912,7 @@ mod tests {
         assert!(text.contains("reopen_last_session=true"), "{text}");
         assert!(text.contains("creative={"), "{text}");
         assert!(
-            text.contains("last_folder=/tmp/PhotoBear Projects"),
+            text.contains("last_folder=/tmp/ImageBear Projects"),
             "{text}"
         );
         assert_eq!(Preferences::from_conf(&text), prefs);
@@ -1015,7 +1056,7 @@ mod tests {
     #[test]
     fn settings_round_trip_through_a_file() {
         let path = std::env::temp_dir().join(format!(
-            "photobear-preferences-test-{}.conf",
+            "imagebear-preferences-test-{}.conf",
             std::process::id()
         ));
         let _ = std::fs::remove_file(&path);
@@ -1033,18 +1074,18 @@ mod tests {
 
     #[test]
     fn recovery_and_file_history_live_beside_the_settings_file() {
-        let settings = Path::new("/tmp/photobear/settings.conf");
+        let settings = Path::new("/tmp/imagebear/settings.conf");
         assert_eq!(
             state_file_from(settings, "recovery"),
-            PathBuf::from("/tmp/photobear/recovery")
+            PathBuf::from("/tmp/imagebear/recovery")
         );
         assert_eq!(
             state_file_from(settings, "recent-files"),
-            PathBuf::from("/tmp/photobear/recent-files")
+            PathBuf::from("/tmp/imagebear/recent-files")
         );
         assert_eq!(
             state_file_from(settings, "last-session"),
-            PathBuf::from("/tmp/photobear/last-session")
+            PathBuf::from("/tmp/imagebear/last-session")
         );
         assert_eq!(
             state_file_from(Path::new("settings.conf"), "recovery"),
@@ -1067,5 +1108,40 @@ mod tests {
             Preferences::from_conf("history_states=99999").history_states(),
             MAX_HISTORY_STATES
         );
+    }
+
+    #[test]
+    fn legacy_settings_migrate_once_without_overwriting_newer_state() {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root =
+            std::env::temp_dir().join(format!("imagebear-migrate-{}-{stamp}", std::process::id()));
+        let legacy = root.join("photobear");
+        let current = root.join("imagebear");
+        fs::create_dir_all(legacy.join("recovery")).unwrap();
+        fs::write(legacy.join("settings.conf"), "history_states=42\n").unwrap();
+        fs::write(legacy.join("recent-files"), "art.psd\n").unwrap();
+        fs::write(legacy.join("recovery").join("snap.rpsd"), b"snapshot").unwrap();
+
+        migrate_legacy_settings(&legacy, &current);
+
+        assert_eq!(
+            fs::read_to_string(current.join("settings.conf")).unwrap(),
+            "history_states=42\n"
+        );
+        assert!(current.join("recent-files").is_file());
+        assert!(current.join("recovery").join("snap.rpsd").is_file());
+
+        fs::write(current.join("settings.conf"), "history_states=7\n").unwrap();
+        fs::write(legacy.join("settings.conf"), "history_states=99\n").unwrap();
+        migrate_legacy_settings(&legacy, &current);
+        assert_eq!(
+            fs::read_to_string(current.join("settings.conf")).unwrap(),
+            "history_states=7\n"
+        );
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

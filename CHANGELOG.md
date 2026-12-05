@@ -1,17 +1,32 @@
 # Changelog
 
-All notable changes to **PhotoBear** will be documented in this file.
+All notable changes to **ImageBear** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.0.0] - 2026-12-05
 
+### Changed
+
+- Renamed PhotoBear to ImageBear. Releases through 1.2.2 were published under
+  the PhotoBear name; the application, CLI, engine crate, repository,
+  installers, desktop entry, bundle identifier, and release assets now use
+  ImageBear.
+- Existing preferences, recent files, and autosave recovery snapshots migrate
+  from the PhotoBear configuration directory on first launch. `PHOTOBEAR_CONFIG`
+  and `PHOTOBEAR_BACKEND` remain accepted as legacy aliases.
+- Renamed the engine crate to `imagebear-editor-core`. The library name remains
+  `editor_core`, and the published `editor-core-v1.2.2` tag remains available
+  for CutBear until its next engine update.
+- The Debian package replaces `photobear`, and the Windows installer keeps the
+  same application identity so 1.x installs upgrade in place.
+
 ### Removed
 
 - Cutter-only APIs from `editor-core`: SVG direct-cut extraction
   (`svg_cut_geometry`, `SvgCutGeometry`, and `SvgCutFeature`) and text-layer
-  glyph outlines. PhotoBear stays an editor; CutBear owns its cutting geometry.
+  glyph outlines. ImageBear stays an editor; CutBear owns its cutting geometry.
 
 ## [1.2.2] - 2026-12-05
 
@@ -26,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Formalized `editor-core` as a versioned engine contract with dedicated `editor-core-v*` tags and a published compatibility matrix.
 - Added mirrored SVG, PDF, DXF, PSD, and RPSD compatibility fixtures shared with CutBear.
-- Added an upgrade note for users moving from the combined PhotoBear 1.1.0 release to the separated applications.
+- Added an upgrade note for users moving from the combined ImageBear 1.1.0 release to the separated applications.
 - Hardened CI with dependency, license, and vulnerability checks; added Dependabot updates and release provenance.
 
 ## [1.2.0] - 2026-12-04
@@ -35,23 +50,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - CutBear is now a separate project with its own repository and releases.
 - CutBear moved to [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear) so the editor and cutter can be discovered, downloaded, and versioned independently.
-- PhotoBear releases now contain only the PhotoBear desktop application. CutBear archives are no longer attached to PhotoBear releases.
-- PhotoBear's document engine remains in `editor-core`; CutBear consumes the tagged `v1.1.0` release instead of sharing PhotoBear's workspace.
+- ImageBear releases now contain only the ImageBear desktop application. CutBear archives are no longer attached to ImageBear releases.
+- ImageBear's document engine remains in `editor-core`; CutBear consumes the tagged `v1.1.0` release instead of sharing ImageBear's workspace.
 
 ### Removed
 
 - The embedded CutBear cutter workspace and its right-dock panel.
 - File > Open in CutBear and the temporary RPSD handoff path.
-- The `editor-plotter` crate and the `cutbear-cli` commands from the PhotoBear workspace.
+- The `editor-plotter` crate and the `cutbear-cli` commands from the ImageBear workspace.
 
 ## [1.1.0] - 2026-12-04
 
 ### Added
 
-- A pure-Rust `cutbear-core` production layer shared by PhotoBear, the standalone CutBear app, and the new headless `cutbear-cli`. It owns path cleanup, blade offset and overcut, inside-out ordering, weeding boxes and easy-weed split lines, material presets, preflight, multi-pass output, and HP-GL/GP-GL/DMPL encoders without depending on egui.
-- A standalone `cutbear-app` shell split from the shared `cutbear-ui` panel, with the same production and preflight controls as PhotoBear and an HP-GL export action.
+- A pure-Rust `cutbear-core` production layer shared by ImageBear, the standalone CutBear app, and the new headless `cutbear-cli`. It owns path cleanup, blade offset and overcut, inside-out ordering, weeding boxes and easy-weed split lines, material presets, preflight, multi-pass output, and HP-GL/GP-GL/DMPL encoders without depending on egui.
+- A standalone `cutbear-app` shell split from the shared `cutbear-ui` panel, with the same production and preflight controls as ImageBear and an HP-GL export action.
 - Standalone CutBear project creation with a name, physical width and height, and millimetre or inch units, plus Add Artwork import that fits SVG, PDF, DXF, and image files into the current project.
-- Standalone CutBear archives for Linux, Windows, and macOS, built and published alongside PhotoBear with the desktop app, CLI, README, license, and SHA-256 checksum files.
+- Standalone CutBear archives for Linux, Windows, and macOS, built and published alongside ImageBear with the desktop app, CLI, README, license, and SHA-256 checksum files.
 - A `cutbear-cli` with `inspect`, `preflight`, `encode`, `send`, `materials`, and `protocols` commands. `send` supports serial ports, TCP/IP plotters, and local CUPS raw queues, and both `encode` and `send` refuse jobs with blocking preflight errors.
 - CutBear preflight reports duplicate paths, tiny features, zero-length paths, open contours, self-intersections, and geometry outside the selected media before sending.
 - CutBear production controls for material presets, pass count, blade offset, overcut, cleanup, inside-out ordering, and weeding boxes or split lines. Blocking preflight errors disable Send.
@@ -66,7 +81,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The cutter job and profile model now lives in `cutbear-core`. `editor-plotter` consumes it and re-exports the existing types, so PhotoBear keeps its current APIs while CutBear no longer depends on PhotoBear's plotter crate.
+- The cutter job and profile model now lives in `cutbear-core`. `editor-plotter` consumes it and re-exports the existing types, so ImageBear keeps its current APIs while CutBear no longer depends on ImageBear's plotter crate.
 - The release workflow now runs the formatting and quality gates before packaging and publishes structured notes with a short summary, categorized changes, verification, a SHA-256 asset table, and a compare link.
 
 ## [1.0.1] - 2026-12-03
@@ -87,7 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Initial public release of PhotoBear: a local-first, CS6-style raster and vector editor in pure Rust.
+- Initial public release of ImageBear: a local-first, CS6-style raster and vector editor in pure Rust.
 - Sparse 256 x 256 copy-on-write raster tiles, tile-diff undo and redo, layer masks, clipping masks, groups, smart objects, and 27 blend modes.
 - CS6 Essentials shell with a menu bar, tool strip, options bar, tabbed document docks, Layers, Channels, Paths, History, and Animation panels.
 - Brush, pencil, eraser, background eraser, clone stamp, healing and spot healing, patch, blur, sharpen, smudge, dodge, burn, and sponge tools.
@@ -102,7 +117,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Layered PSD and RPSD import and export, plus PNG, JPEG, WebP, GIF, TIFF, BMP, TGA, ICO, SVG, and PDF export.
 - ICC profile preservation, PNG ICC profile embedding, and a per-document linear-light blending toggle.
 - Atomic saves, background saves, crash-recovery snapshots, recent files, last-session restore, and configurable history memory limits.
-- Headless `photobear-cli` with `convert` and `info` commands, format conversion, resizing, filter selection, and quality control.
+- Headless `imagebear-cli` with `convert` and `info` commands, format conversion, resizing, filter selection, and quality control.
 - Cross-platform release packaging for Linux x86_64, Windows x86_64, and macOS Apple Silicon.
 
 ### Changed
@@ -117,9 +132,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only by design: no generative AI, cloud APIs, accounts, telemetry, or network client.
 - File parsers, RPSD archive extraction, recovery snapshots, and atomic save paths are the primary security surfaces. See [SECURITY.md](SECURITY.md).
 
-[1.2.2]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.2
-[1.2.1]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.1
-[1.2.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.0
-[1.1.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.1.0
-[1.0.1]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.1
-[1.0.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.0.0
+[1.2.2]: https://github.com/morganlowe/ImageBear/releases/tag/v1.2.2
+[1.2.1]: https://github.com/morganlowe/ImageBear/releases/tag/v1.2.1
+[1.2.0]: https://github.com/morganlowe/ImageBear/releases/tag/v1.2.0
+[1.1.0]: https://github.com/morganlowe/ImageBear/releases/tag/v1.1.0
+[1.0.1]: https://github.com/morganlowe/ImageBear/releases/tag/v1.0.1
+[1.0.0]: https://github.com/morganlowe/ImageBear/releases/tag/v1.0.0

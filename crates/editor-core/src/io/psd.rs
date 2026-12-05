@@ -312,7 +312,7 @@ fn flatten_layers_for_psd(
                     mask_info,
                 });
             }
-            // PSD has no representation for PhotoBear's live effect ops. Keep the layer slot and
+            // PSD has no representation for ImageBear's live effect ops. Keep the layer slot and
             // its mask so structure survives, but leave it empty; save as `.rpsd` to keep the
             // adjustment/filter parameters (and the flattened pixels composed above them).
             LayerKind::Adjustment(_) | LayerKind::Filter(_) => {

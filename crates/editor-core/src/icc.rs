@@ -594,7 +594,7 @@ pub fn attach_png_icc(png: &[u8], profile: &IccProfile) -> Result<Vec<u8>, Strin
             .finish()
             .map_err(|e| format!("ICC compression failed: {e}"))?;
     }
-    let mut chunk_data = b"PhotoBear ICC".to_vec();
+    let mut chunk_data = b"ImageBear ICC".to_vec();
     chunk_data.push(0);
     chunk_data.push(0); // compression method: deflate
     chunk_data.extend_from_slice(&compressed);

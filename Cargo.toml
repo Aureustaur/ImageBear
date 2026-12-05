@@ -3,7 +3,7 @@ resolver = "3"
 members = [
     "crates/editor-core",
     "crates/editor-app",
-    "crates/photobear-cli",
+    "crates/imagebear-cli",
 ]
 
 [workspace.package]

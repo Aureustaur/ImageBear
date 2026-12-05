@@ -871,7 +871,7 @@ version = "2.0.0"
 dependencies = [
  "eframe",
  "egui",
- "photobear-editor-core",
+ "imagebear-editor-core",
  "rfd",
  "serde",
  "serde_json",
@@ -1788,6 +1788,30 @@ checksum = "525e9ff3e1a4be2fbea1fdf0e98686a6d98b4d8f937e1bf7402245af1909e8c3"
 dependencies = [
  "byteorder-lite",
  "quick-error",
+]
+
+[[package]]
+name = "imagebear-cli"
+version = "2.0.0"
+dependencies = [
+ "imagebear-editor-core",
+]
+
+[[package]]
+name = "imagebear-editor-core"
+version = "2.0.0"
+dependencies = [
+ "cosmic-text",
+ "fast_image_resize",
+ "flate2",
+ "gif",
+ "image",
+ "nalgebra",
+ "rayon",
+ "resvg",
+ "serde",
+ "serde_json",
+ "zip",
 ]
 
 [[package]]
@@ -2761,30 +2785,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
 dependencies = [
  "siphasher",
-]
-
-[[package]]
-name = "photobear-cli"
-version = "2.0.0"
-dependencies = [
- "photobear-editor-core",
-]
-
-[[package]]
-name = "photobear-editor-core"
-version = "2.0.0"
-dependencies = [
- "cosmic-text",
- "fast_image_resize",
- "flate2",
- "gif",
- "image",
- "nalgebra",
- "rayon",
- "resvg",
- "serde",
- "serde_json",
- "zip",
 ]
 
 [[package]]

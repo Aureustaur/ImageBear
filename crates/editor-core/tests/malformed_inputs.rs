@@ -30,7 +30,7 @@ impl TempDir {
     fn new(label: &str) -> Self {
         let unique = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "photobear-malformed-{}-{label}-{unique}",
+            "imagebear-malformed-{}-{label}-{unique}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&path);

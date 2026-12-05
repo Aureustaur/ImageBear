@@ -218,7 +218,7 @@ mod tests {
     fn writes_a_non_empty_file_that_parses_back() {
         let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "photobear-pdf-test-{}-{sequence}.pdf",
+            "imagebear-pdf-test-{}-{sequence}.pdf",
             std::process::id()
         ));
         let _ = fs::remove_file(&path);

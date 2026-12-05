@@ -866,7 +866,7 @@ mod tests {
         );
         doc.add_text_layer(
             "Label",
-            TextLayer::new("PhotoBear", [10.0, 20.0], ColorRgba8::BLACK, 160, 120),
+            TextLayer::new("ImageBear", [10.0, 20.0], ColorRgba8::BLACK, 160, 120),
         );
         doc.add_layer_mask(vid, false);
         let mask = doc.layer_mut(vid).unwrap().mask.as_mut().unwrap();

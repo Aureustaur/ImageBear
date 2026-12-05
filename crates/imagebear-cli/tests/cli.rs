@@ -1,4 +1,4 @@
-//! End-to-end tests for the `photobear-cli` binary, using a PNG generated at runtime.
+//! End-to-end tests for the `imagebear-cli` binary, using a PNG generated at runtime.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use editor_core::{CanvasDoc, ColorRgba8, load_image_file, save_png_file};
 
-const BIN: &str = env!("CARGO_BIN_EXE_photobear-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_imagebear-cli");
 
 struct TempDir(PathBuf);
 
@@ -18,7 +18,7 @@ impl TempDir {
             .expect("clock after epoch")
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "photobear-cli-{label}-{}-{stamp}",
+            "imagebear-cli-{label}-{}-{stamp}",
             std::process::id()
         ));
         fs::create_dir_all(&path).expect("create temp dir");
@@ -47,7 +47,7 @@ fn run(args: &[&str]) -> Output {
     Command::new(BIN)
         .args(args)
         .output()
-        .expect("run photobear-cli")
+        .expect("run imagebear-cli")
 }
 
 fn text(bytes: &[u8]) -> String {

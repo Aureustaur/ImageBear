@@ -572,7 +572,7 @@ mod tests {
 
     #[test]
     fn text_layer_renders_glyphs_and_updates_on_edit() {
-        let mut t = TextLayer::new("PhotoBear", [10.0, 20.0], ColorRgba8::BLACK, 400, 120);
+        let mut t = TextLayer::new("ImageBear", [10.0, 20.0], ColorRgba8::BLACK, 400, 120);
         // Only assert non-empty if the test host has at least one system font installed.
         if !list_system_font_families().is_empty() && !t.cached_tiles.is_empty() {
             let count_before = t.cached_tiles.len();
@@ -582,7 +582,7 @@ mod tests {
             t.rasterize(400, 120);
             assert!(!t.cached_tiles.is_empty());
         }
-        assert!(t.to_svg_element().contains("PhotoBear"));
+        assert!(t.to_svg_element().contains("ImageBear"));
     }
 
     #[test]

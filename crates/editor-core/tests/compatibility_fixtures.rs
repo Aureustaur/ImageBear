@@ -1,4 +1,4 @@
-//! Shared document fixtures for PhotoBear.
+//! Shared document fixtures for ImageBear.
 
 use std::path::PathBuf;
 

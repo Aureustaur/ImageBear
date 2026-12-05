@@ -282,7 +282,7 @@ fn dropped_image_places_as_scaled_centred_layer_and_undoes() {
 
     let src_pixels = [255u8, 0, 0, 255].repeat(200 * 100);
     let src = CanvasDoc::from_rgba_image("src", 200, 100, &src_pixels).expect("source image");
-    let path = std::env::temp_dir().join("photobear_place_drop_test.png");
+    let path = std::env::temp_dir().join("imagebear_place_drop_test.png");
     save_png_file(&src, &path).expect("write png");
 
     let mut doc = CanvasDoc::new_blank("target", 100, 100, Some(ColorRgba8::WHITE));
@@ -290,7 +290,7 @@ fn dropped_image_places_as_scaled_centred_layer_and_undoes() {
 
     let id = place_image_layer_from_file(&mut doc, &path).expect("place image");
     let layer = doc.layer(id).expect("placed layer");
-    assert_eq!(layer.name, "photobear_place_drop_test");
+    assert_eq!(layer.name, "imagebear_place_drop_test");
     let raster = layer.as_raster().expect("raster layer");
     // 200x100 is scaled down to 100x50 and centred vertically in a 100x100 canvas.
     assert_eq!(raster.tiles.get_pixel(50, 50), RED);

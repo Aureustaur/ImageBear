@@ -1,8 +1,8 @@
-#define MyAppName "PhotoBear"
+#define MyAppName "ImageBear"
 #define MyAppVersion "@VERSION@"
 #define MyAppPublisher "Aureus K'Tharr"
-#define MyAppURL "https://github.com/morganlowe/PhotoBear"
-#define MyAppExeName "photobear.exe"
+#define MyAppURL "https://github.com/morganlowe/ImageBear"
+#define MyAppExeName "imagebear.exe"
 
 [Setup]
 AppId={{6F0C4C7E-6F6B-4A8D-9E7A-6B0C1B0C7A11}
@@ -11,12 +11,12 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
-DefaultDirName={autopf}\PhotoBear
-DefaultGroupName=PhotoBear
+DefaultDirName={autopf}\ImageBear
+DefaultGroupName=ImageBear
 DisableProgramGroupPage=yes
 OutputDir=..\release
-OutputBaseFilename=photobear-windows-x86_64-setup
-SetupIconFile=photobear.ico
+OutputBaseFilename=imagebear-windows-x86_64-setup
+SetupIconFile=imagebear.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -31,14 +31,19 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
+[InstallDelete]
+Type: files; Name: "{app}\photobear.exe"
+Type: filesandordirs; Name: "{autoprograms}\PhotoBear"
+Type: files; Name: "{autodesktop}\PhotoBear.lnk"
+
 [Files]
-Source: "..\target\release\photobear.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\imagebear.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\PhotoBear"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\PhotoBear"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\ImageBear"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\ImageBear"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch PhotoBear"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch ImageBear"; Flags: nowait postinstall skipifsilent

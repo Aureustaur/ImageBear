@@ -14,7 +14,7 @@ use editor_core::{CanvasDoc, load_rpsd_file};
 const MARKER_NAME: &str = "session.in-progress";
 const LOCK_NAME: &str = "session.lock";
 const SNAPSHOT_PREFIX: &str = "snapshot-";
-const TEMP_PREFIX: &str = ".photobear-";
+const TEMP_PREFIX: &str = ".imagebear-";
 static SESSION_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 /// A document loaded from a recovery snapshot.
@@ -55,7 +55,7 @@ impl RecoveryStore {
             );
         };
 
-        // Take the session lock before reading snapshots. A second PhotoBear instance must not
+        // Take the session lock before reading snapshots. A second ImageBear instance must not
         // mistake a live session's marker for a crash, delete its snapshots, or offer its live
         // documents as recovery. With no lock, leave recovery disabled rather than corrupt it.
         let lock = fs::create_dir_all(&root).ok().and_then(|_| {
@@ -91,7 +91,7 @@ impl RecoveryStore {
 
         let session_ready = fs::write(
             &marker,
-            format!("PhotoBear autosave session {}\n", std::process::id()),
+            format!("ImageBear autosave session {}\n", std::process::id()),
         )
         .is_ok();
         if session_ready {
@@ -240,7 +240,7 @@ mod tests {
         fn new(label: &str) -> Self {
             let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let dir = std::env::temp_dir().join(format!(
-                "photobear-recovery-{label}-{}-{sequence}",
+                "imagebear-recovery-{label}-{}-{sequence}",
                 std::process::id()
             ));
             let _ = fs::remove_dir_all(&dir);

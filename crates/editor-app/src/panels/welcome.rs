@@ -121,7 +121,7 @@ pub fn show_welcome_page(
                 }
                 ui.add_space(12.0);
                 ui.label(
-                    egui::RichText::new("PhotoBear")
+                    egui::RichText::new("ImageBear")
                         .size(31.0)
                         .strong()
                         .color(CS6_TEXT),
@@ -283,7 +283,7 @@ pub fn show_welcome_page(
                                 ),
                             )
                             .on_hover_text(
-                                "Restarts PhotoBear on XWayland so files can be dropped onto \
+                                "Restarts ImageBear on XWayland so files can be dropped onto \
                                  the window",
                             )
                             .clicked()

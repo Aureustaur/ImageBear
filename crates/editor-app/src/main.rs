@@ -1,4 +1,4 @@
-//! PhotoBear desktop binary entrypoint.
+//! ImageBear desktop binary entrypoint.
 
 mod app;
 mod background;
@@ -15,18 +15,18 @@ mod viewport;
 
 use std::path::PathBuf;
 
-use app::PhotoBearApp;
+use app::ImageBearApp;
 use preferences::Preferences;
 
 /// Optional windowing-backend override: `x11` (XWayland, file drops work) or `wayland`.
-const BACKEND_ENV: &str = "PHOTOBEAR_BACKEND";
+const BACKEND_ENV: &str = "IMAGEBEAR_BACKEND";
 
 /// Picks the windowing backend and reports whether the OS can deliver file drops.
 ///
 /// winit only emits drop events from its X11 backend; its Wayland backend has no
 /// drag-and-drop implementation at all. Forcing every Wayland user onto XWayland would cost
-/// them native rendering and scaling, so PhotoBear keeps the platform default (native Wayland
-/// on a Wayland session) and tells the UI that drops are unavailable. `PHOTOBEAR_BACKEND=x11`
+/// them native rendering and scaling, so ImageBear keeps the platform default (native Wayland
+/// on a Wayland session) and tells the UI that drops are unavailable. `IMAGEBEAR_BACKEND=x11`
 /// opts into XWayland when drop support matters more than native Wayland.
 #[cfg(target_os = "linux")]
 fn configure_backend(options: &mut eframe::NativeOptions) -> (bool, bool) {
@@ -37,6 +37,7 @@ fn configure_backend(options: &mut eframe::NativeOptions) -> (bool, bool) {
     let has_x11 = has_env("DISPLAY");
     let has_wayland = has_env("WAYLAND_DISPLAY") || has_env("WAYLAND_SOCKET");
     let requested = std::env::var(BACKEND_ENV)
+        .or_else(|_| std::env::var("PHOTOBEAR_BACKEND"))
         .unwrap_or_default()
         .to_ascii_lowercase();
 
@@ -71,13 +72,13 @@ fn main() -> eframe::Result {
         match arg {
             "-h" | "--help" => {
                 println!(
-                    "PhotoBear {}\n\nUsage: photobear [FILE...]\n\nOpens each file in its own tab.\nSet PHOTOBEAR_BACKEND=x11 to use XWayland for drag-and-drop.",
+                    "ImageBear {}\n\nUsage: imagebear [FILE...]\n\nOpens each file in its own tab.\nSet IMAGEBEAR_BACKEND=x11 (legacy: PHOTOBEAR_BACKEND) to use XWayland for drag-and-drop.",
                     env!("CARGO_PKG_VERSION")
                 );
                 return Ok(());
             }
             "-V" | "--version" => {
-                println!("PhotoBear {}", env!("CARGO_PKG_VERSION"));
+                println!("ImageBear {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             _ if arg.starts_with('-') => {}
@@ -96,7 +97,7 @@ fn main() -> eframe::Result {
         .map(|(width, height)| [width as f32, height as f32])
         .unwrap_or([1500.0, 950.0]);
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("PhotoBear")
+        .with_title("ImageBear")
         .with_inner_size(initial_size)
         .with_min_inner_size([1000.0, 680.0]);
     if let Some(app_icon) = icon::load_window_icon() {
@@ -110,10 +111,10 @@ fn main() -> eframe::Result {
     let (file_drops_available, x11_available) = configure_backend(&mut native_options);
 
     eframe::run_native(
-        "PhotoBear",
+        "ImageBear",
         native_options,
         Box::new(move |cc| {
-            Ok(Box::new(PhotoBearApp::new(
+            Ok(Box::new(ImageBearApp::new(
                 cc,
                 file_drops_available,
                 x11_available,

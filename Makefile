@@ -1,4 +1,4 @@
-# PhotoBear quality gate. `make gate` is the check every change must pass.
+# ImageBear quality gate. `make gate` is the check every change must pass.
 .PHONY: gate clippy test release install
 
 gate: clippy test
@@ -17,10 +17,10 @@ PREFIX ?= /usr/local
 DESTDIR ?=
 
 install: release
-	install -Dm755 target/release/photobear $(DESTDIR)$(PREFIX)/bin/photobear
-	install -Dm644 packaging/photobear.desktop $(DESTDIR)$(PREFIX)/share/applications/photobear.desktop
-	install -Dm644 packaging/application-x-photobear.xml $(DESTDIR)$(PREFIX)/share/mime/packages/photobear.xml
-	install -Dm644 assets/photobear-icon.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/256x256/apps/photobear.png
-	install -Dm644 assets/photobear-icon.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/photobear.svg
+	install -Dm755 target/release/imagebear $(DESTDIR)$(PREFIX)/bin/imagebear
+	install -Dm644 packaging/imagebear.desktop $(DESTDIR)$(PREFIX)/share/applications/imagebear.desktop
+	install -Dm644 packaging/application-x-imagebear.xml $(DESTDIR)$(PREFIX)/share/mime/packages/imagebear.xml
+	install -Dm644 assets/imagebear-icon.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/256x256/apps/imagebear.png
+	install -Dm644 assets/imagebear-icon.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/imagebear.svg
 	-update-desktop-database $(DESTDIR)$(PREFIX)/share/applications 2>/dev/null
 	-update-mime-database $(DESTDIR)$(PREFIX)/share/mime 2>/dev/null

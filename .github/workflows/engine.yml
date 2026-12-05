@@ -22,7 +22,7 @@ jobs:
         id: version
         run: |
           version="$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "photobear-editor-core") | .version')"
+            | jq -r '.packages[] | select(.name == "imagebear-editor-core") | .version')"
           test "${GITHUB_REF_NAME}" = "editor-core-v${version}"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
@@ -35,10 +35,10 @@ jobs:
       - name: Verify engine
         run: |
           cargo fmt --all -- --check
-          cargo test -p photobear-editor-core --locked
+          cargo test -p imagebear-editor-core --locked
 
       - name: Package standalone engine crate
-        run: cargo package -p photobear-editor-core --locked
+        run: cargo package -p imagebear-editor-core --locked
 
       - name: Checksum standalone engine crate
         run: (cd target/package && sha256sum *.crate > SHA256SUMS.txt)
@@ -53,11 +53,12 @@ jobs:
         with:
           name: editor-core ${{ steps.version.outputs.version }}
           body: |
-            Standalone `photobear-editor-core` crate for PhotoBear and CutBear.
+            Standalone `imagebear-editor-core` crate for ImageBear and CutBear.
 
-            This release is the engine compatibility target for the matching
-            CutBear release. The crate retains the `editor_core` library name
-            so existing consumers keep their imports.
+            This release is the engine target for ImageBear 2.0.0. CutBear
+            remains on `editor-core-v1.2.2` until its next engine update. The
+            crate retains the `editor_core` library name so existing consumers
+            keep their imports.
 
             Verify the source archive with the published checksum.
           files: |

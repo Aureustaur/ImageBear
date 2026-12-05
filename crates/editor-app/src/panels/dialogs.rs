@@ -1649,7 +1649,7 @@ fn spawn_preview_job(
     let (tx, rx) = mpsc::channel();
     let doc = doc.clone();
     thread::Builder::new()
-        .name("photobear-export-preview".to_string())
+        .name("imagebear-export-preview".to_string())
         .spawn(move || {
             let export_doc = sized_export_doc(&doc, opts.format, edge);
             let result = encode_export_bytes(&export_doc, opts).map(|bytes| bytes.len());
@@ -1664,7 +1664,7 @@ fn spawn_export_job(doc: &CanvasDoc, path: PathBuf, opts: ExportOptions, edge: u
     let doc = doc.clone();
     let worker_path = path.clone();
     thread::Builder::new()
-        .name("photobear-export".to_string())
+        .name("imagebear-export".to_string())
         .spawn(move || {
             let export_doc = sized_export_doc(&doc, opts.format, edge);
             let result = export_document_to_file(&export_doc, &worker_path, opts);
@@ -2068,7 +2068,7 @@ mod export_dialog_tests {
     fn background_export_finishes_and_writes_the_file() {
         let doc = CanvasDoc::new_blank("test", 8, 8, Some(ColorRgba8::WHITE));
         let path = std::env::temp_dir().join(format!(
-            "photobear-export-test-{}-{}.png",
+            "imagebear-export-test-{}-{}.png",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

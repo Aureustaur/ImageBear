@@ -153,7 +153,7 @@ impl CanvasTextureCache {
             }
             let img = ColorImage::from_rgba_unmultiplied([size, size], &rgba);
             ctx.load_texture(
-                "photobear_checkerboard",
+                "imagebear_checkerboard",
                 img,
                 TextureOptions {
                     magnification: TextureFilter::Nearest,
@@ -216,7 +216,7 @@ impl CanvasTextureCache {
                 revision,
                 width: doc.width,
                 height: doc.height,
-                handle: ctx.load_texture("photobear_quick_mask", image, opts),
+                handle: ctx.load_texture("imagebear_quick_mask", image, opts),
             });
         }
         self.quick_mask.as_ref().map(|cached| &cached.handle)
@@ -408,7 +408,7 @@ impl ThumbnailCache {
         if let Some(h) = self.nav_thumb.as_mut() {
             h.set(nimg, tex_opts);
         } else {
-            self.nav_thumb = Some(ctx.load_texture("photobear_nav_thumb", nimg, tex_opts));
+            self.nav_thumb = Some(ctx.load_texture("imagebear_nav_thumb", nimg, tex_opts));
         }
 
         let mut ids = Vec::new();
@@ -421,7 +421,7 @@ impl ThumbnailCache {
             if let Some(h) = self.layer_thumbs.get_mut(&id) {
                 h.set(img, tex_opts);
             } else {
-                let name = format!("photobear_layer_thumb_{}", id.0);
+                let name = format!("imagebear_layer_thumb_{}", id.0);
                 self.layer_thumbs
                     .insert(id, ctx.load_texture(name, img, tex_opts));
             }

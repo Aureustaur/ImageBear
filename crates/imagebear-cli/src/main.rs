@@ -1,4 +1,4 @@
-//! Headless command-line frontend for PhotoBear's `editor-core`.
+//! Headless command-line frontend for ImageBear's `editor-core`.
 //!
 //! This binary never touches `editor-app`: it opens documents through the same core loaders the
 //! desktop shell uses, applies an optional resize, and exports through `export_document_to_file`.
@@ -12,9 +12,9 @@ use editor_core::{
 
 const USAGE: &str = "\
 Usage:
-  photobear-cli convert <input> <output> [--resize WxH] [--filter lanczos3|bicubic|bilinear|nearest] [--quality 1-100]
-  photobear-cli info <input>
-  photobear-cli --help
+  imagebear-cli convert <input> <output> [--resize WxH] [--filter lanczos3|bicubic|bilinear|nearest] [--quality 1-100]
+  imagebear-cli info <input>
+  imagebear-cli --help
 
 Input formats:  PSD, RPSD, SVG, PNG, JPEG, WebP, GIF, TIFF, BMP, TGA, ICO
 Output formats: PNG, JPEG, WebP, GIF, TIFF, BMP, TGA, ICO, SVG, PSD, RPSD
@@ -23,7 +23,7 @@ The output format is inferred from the output file extension.
 
 fn main() {
     if let Err(message) = run(std::env::args().skip(1)) {
-        eprintln!("photobear-cli: {message}");
+        eprintln!("imagebear-cli: {message}");
         std::process::exit(1);
     }
 }

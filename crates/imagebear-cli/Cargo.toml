@@ -1,0 +1,12 @@
+[package]
+name = "imagebear-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "imagebear-cli"
+path = "src/main.rs"
+
+[dependencies]
+editor-core = { package = "imagebear-editor-core", path = "../editor-core", version = "=2.0.0" }

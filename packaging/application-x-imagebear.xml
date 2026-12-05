@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-imagebear">
+    <comment>ImageBear layered document</comment>
+    <comment xml:lang="en">ImageBear layered document</comment>
+    <glob pattern="*.rpsd"/>
+    <icon name="imagebear"/>
+  </mime-type>
+</mime-info>

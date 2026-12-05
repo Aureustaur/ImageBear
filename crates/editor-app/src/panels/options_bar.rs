@@ -290,7 +290,7 @@ fn show_brush_preset_picker(ui: &mut egui::Ui, opts: &mut ToolOptions, color: Co
                     }
                 }
                 ui.separator();
-                let name_id = ui.scope_id().with("photobear_brush_preset_name");
+                let name_id = ui.scope_id().with("imagebear_brush_preset_name");
                 let mut draft = ui
                     .memory(|memory| memory.data.get_temp::<String>(name_id))
                     .unwrap_or_default();

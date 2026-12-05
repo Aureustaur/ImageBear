@@ -1,13 +1,15 @@
 # Compatibility
 
-PhotoBear and CutBear share the `editor-core` document engine. The engine is
-versioned separately from the PhotoBear application so cutter releases do not
+ImageBear and CutBear share the `editor-core` document engine. The engine is
+versioned separately from the ImageBear application so cutter releases do not
 silently change document behavior.
 
 ## Engine contract
 
 - `editor-core` releases use annotated tags named `editor-core-vX.Y.Z`.
-- PhotoBear application releases use `vX.Y.Z`.
+- The engine crate package is `imagebear-editor-core`; the library name remains
+  `editor_core`.
+- ImageBear application releases use `vX.Y.Z`.
 - CutBear pins one engine tag in its workspace `Cargo.toml`.
 - Moving an engine tag is never allowed. Fixes ship as a new engine tag.
 - A CutBear release must pass the compatibility fixture suite against the
@@ -15,11 +17,13 @@ silently change document behavior.
 
 ## Release matrix
 
-| CutBear | `editor-core` | PhotoBear | Notes |
+Releases through 1.2.2 were published as PhotoBear.
+
+| CutBear | `editor-core` | ImageBear | Notes |
 | :--- | :--- | :--- | :--- |
-| 0.1.0 | `v1.1.0` | 1.1.0 | Initial split; PhotoBear 1.1.0 bundled both apps |
+| 0.1.0 | `v1.1.0` | 1.1.0 | Initial split; the 1.1.0 release bundled both apps |
 | 0.1.2 | `editor-core-v1.2.2` | 1.2.2 | First published split release; shared fixture suite |
-| `main` | `editor-core-v1.2.2` | 1.2.x | Next compatibility target |
+| - | `editor-core-v2.0.0` | 2.0.0 | ImageBear rebrand; CutBear remains on 1.2.2 until its next update |
 
 `editor-core-v1.2.1` was published as an engine contract, but no PhotoBear 1.2.1
 or CutBear 0.1.1 desktop archive was published. Versions 1.2.2 and 0.1.2
@@ -55,15 +59,15 @@ Release archives from 1.2.2 and 0.1.2 onward also have GitHub build provenance.
 Verify an archive with:
 
 ```bash
-gh attestation verify photobear-linux-x86_64.tar.gz --repo morganlowe/PhotoBear
+gh attestation verify imagebear-linux-x86_64.tar.gz --repo morganlowe/ImageBear
 gh attestation verify cutbear-linux-x86_64.tar.gz --repo morganlowe/CutBear
 ```
 
 ## Updating CutBear's engine
 
 1. Confirm the new `editor-core-vX.Y.Z` tag exists and its source checks pass.
-2. Change the tag in CutBear's workspace `Cargo.toml`.
-3. Run `cargo update -p photobear-editor-core` if Cargo has not refreshed the
+2. Change the tag and package name in CutBear's workspace `Cargo.toml`.
+3. Run `cargo update -p imagebear-editor-core` if Cargo has not refreshed the
    git source, then run `cargo fmt --all -- --check` and `make gate`.
 4. Run the compatibility fixture tests.
 5. Record the new row in the release matrix and in `CHANGELOG.md`.

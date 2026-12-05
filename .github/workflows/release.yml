@@ -53,11 +53,11 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            artifact: photobear-linux-x86_64.tar.gz
+            artifact: imagebear-linux-x86_64.tar.gz
           - os: windows-latest
-            artifact: photobear-windows-x86_64.zip
+            artifact: imagebear-windows-x86_64.zip
           - os: macos-latest
-            artifact: photobear-macos-aarch64.zip
+            artifact: imagebear-macos-aarch64.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,16 +83,17 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          mkdir -p release dist/photobear
-          cp target/release/photobear dist/photobear/
-          cp packaging/photobear.desktop dist/photobear/
-          cp packaging/application-x-photobear.xml dist/photobear/
-          cp assets/photobear-icon.png dist/photobear/
-          cp README.md LICENSE dist/photobear/
-          tar -C dist -czf "release/${matrix_artifact}" photobear
-          bash packaging/build-deb.sh photobear "$version" \
-            target/release/photobear packaging/photobear.desktop \
-            assets/photobear-icon.png release/photobear-linux-amd64.deb
+          mkdir -p release dist/imagebear
+          cp target/release/imagebear dist/imagebear/
+          cp packaging/imagebear.desktop dist/imagebear/
+          cp packaging/application-x-imagebear.xml dist/imagebear/
+          cp assets/imagebear-icon.png dist/imagebear/
+          cp README.md LICENSE dist/imagebear/
+          tar -C dist -czf "release/${matrix_artifact}" imagebear
+          bash packaging/build-deb.sh imagebear "$version" \
+            target/release/imagebear packaging/imagebear.desktop \
+            assets/imagebear-icon.png release/imagebear-linux-amd64.deb "" \
+            packaging/application-x-imagebear.xml
         env:
           matrix_artifact: ${{ matrix.artifact }}
 
@@ -102,16 +103,16 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          mkdir -p release dist/photobear
-          cp target/release/photobear.exe dist/photobear/
-          cp README.md LICENSE dist/photobear/
-          (cd dist && 7z a "../release/${matrix_artifact}" photobear)
-          sed "s/@VERSION@/${version}/g" packaging/photobear.iss.in > packaging/photobear.iss
+          mkdir -p release dist/imagebear
+          cp target/release/imagebear.exe dist/imagebear/
+          cp README.md LICENSE dist/imagebear/
+          (cd dist && 7z a "../release/${matrix_artifact}" imagebear)
+          sed "s/@VERSION@/${version}/g" packaging/imagebear.iss.in > packaging/imagebear.iss
           iscc="$(command -v iscc || true)"
           if [ -z "$iscc" ]; then
             iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           fi
-          "$iscc" packaging/photobear.iss
+          "$iscc" packaging/imagebear.iss
         env:
           matrix_artifact: ${{ matrix.artifact }}
 
@@ -121,22 +122,22 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
-          app="dist/PhotoBear.app"
+          app="dist/ImageBear.app"
           mkdir -p release "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp target/release/photobear "$app/Contents/MacOS/"
-          sed "s/@VERSION@/${version}/g" packaging/photobear-Info.plist.in > "$app/Contents/Info.plist"
+          cp target/release/imagebear "$app/Contents/MacOS/"
+          sed "s/@VERSION@/${version}/g" packaging/imagebear-Info.plist.in > "$app/Contents/Info.plist"
           cp README.md LICENSE "$app/Contents/Resources/"
           iconset="$(mktemp -d)/AppIcon.iconset"
           mkdir -p "$iconset"
           for size in 16 32 128 256 512; do
-            sips -z "$size" "$size" assets/photobear-icon-1024.png \
+            sips -z "$size" "$size" assets/imagebear-icon-1024.png \
               --out "$iconset/icon_${size}x${size}.png" >/dev/null
             double=$((size * 2))
-            sips -z "$double" "$double" assets/photobear-icon-1024.png \
+            sips -z "$double" "$double" assets/imagebear-icon-1024.png \
               --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
           done
           iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
-          (cd dist && zip -ry "../release/${matrix_artifact}" PhotoBear.app)
+          (cd dist && zip -ry "../release/${matrix_artifact}" ImageBear.app)
         env:
           matrix_artifact: ${{ matrix.artifact }}
 
@@ -202,7 +203,7 @@ jobs:
 
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          name: PhotoBear ${{ github.ref_name }}
+          name: ImageBear ${{ github.ref_name }}
           body_path: release-notes.md
           files: artifacts/*
 
@@ -221,8 +222,8 @@ jobs:
         run: |
           cd published
           sha256sum -c SHA256SUMS.txt
-          tar -tzf photobear-linux-x86_64.tar.gz >/dev/null
-          unzip -tq photobear-windows-x86_64.zip >/dev/null
-          unzip -tq photobear-macos-aarch64.zip >/dev/null
-          dpkg-deb --info photobear-linux-amd64.deb >/dev/null
-          test -s photobear-windows-x86_64-setup.exe
+          tar -tzf imagebear-linux-x86_64.tar.gz >/dev/null
+          unzip -tq imagebear-windows-x86_64.zip >/dev/null
+          unzip -tq imagebear-macos-aarch64.zip >/dev/null
+          dpkg-deb --info imagebear-linux-amd64.deb >/dev/null
+          test -s imagebear-windows-x86_64-setup.exe

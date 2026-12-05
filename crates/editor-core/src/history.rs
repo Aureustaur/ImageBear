@@ -72,7 +72,7 @@ pub struct HistoryEntry {
 
 /// Default number of user-visible states retained per document.
 ///
-/// CS6 keeps 20 by default; PhotoBear keeps 100 because entries are CoW tile diffs and
+/// CS6 keeps 20 by default; ImageBear keeps 100 because entries are CoW tile diffs and
 /// `Arc`-shared layer-tree snapshots, so deep history stays cheap for untouched tiles.
 pub const DEFAULT_HISTORY_LIMIT: usize = 100;
 

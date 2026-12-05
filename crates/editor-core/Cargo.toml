@@ -1,11 +1,11 @@
 [package]
-name = "photobear-editor-core"
+name = "imagebear-editor-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Document engine for PhotoBear: raster tiles, vectors, PSD/RPSD, filters, and text."
-repository = "https://github.com/morganlowe/PhotoBear"
-documentation = "https://github.com/morganlowe/PhotoBear/blob/main/COMPATIBILITY.md"
+description = "Document engine for ImageBear: raster tiles, vectors, PSD/RPSD, filters, and text."
+repository = "https://github.com/morganlowe/ImageBear"
+documentation = "https://github.com/morganlowe/ImageBear/blob/main/COMPATIBILITY.md"
 keywords = ["image", "editor", "vector", "psd", "rpsd"]
 categories = ["graphics", "multimedia::images"]
 

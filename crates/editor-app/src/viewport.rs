@@ -1423,7 +1423,7 @@ impl ViewportState {
                 let img =
                     egui::ColorImage::from_rgba_unmultiplied([ow as usize, oh as usize], &rgba);
                 let opts = egui::TextureOptions::LINEAR;
-                let tex = ui.ctx().load_texture("photobear_onion_skin", img, opts);
+                let tex = ui.ctx().load_texture("imagebear_onion_skin", img, opts);
                 self.onion_skin_cache = Some((prev_idx, h_rev, tex));
             }
             if let Some((cached_idx, _, tex)) = &self.onion_skin_cache

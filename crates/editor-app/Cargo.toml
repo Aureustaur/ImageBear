@@ -5,11 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "photobear"
+name = "imagebear"
 path = "src/main.rs"
 
 [dependencies]
-editor-core = { package = "photobear-editor-core", path = "../editor-core", version = "=2.0.0" }
+editor-core = { package = "imagebear-editor-core", path = "../editor-core", version = "=2.0.0" }
 eframe.workspace = true
 egui.workspace = true
 winit.workspace = true

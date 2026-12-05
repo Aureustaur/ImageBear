@@ -131,7 +131,7 @@ mod tests {
         fn new(label: &str) -> Self {
             let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let dir = std::env::temp_dir().join(format!(
-                "photobear-recent-{label}-{}-{sequence}",
+                "imagebear-recent-{label}-{}-{sequence}",
                 std::process::id()
             ));
             let _ = fs::remove_dir_all(&dir);
@@ -182,7 +182,7 @@ mod tests {
         let list = dir.path("recent-files");
         let mut recent = RecentFiles::load(Some(list));
         for index in 0..MAX_RECENT_FILES + 2 {
-            recent.remember(&PathBuf::from(format!("/tmp/PhotoBear/file-{index}.psd")));
+            recent.remember(&PathBuf::from(format!("/tmp/ImageBear/file-{index}.psd")));
         }
 
         assert_eq!(recent.paths().len(), MAX_RECENT_FILES);
@@ -198,17 +198,17 @@ mod tests {
         let dir = TestDir::new("session");
         let list = dir.path("last-session");
         let paths = vec![
-            PathBuf::from("/tmp/PhotoBear/one.psd"),
-            PathBuf::from("/tmp/PhotoBear/two.rpsd"),
-            PathBuf::from("/tmp/PhotoBear/one.psd"),
+            PathBuf::from("/tmp/ImageBear/one.psd"),
+            PathBuf::from("/tmp/ImageBear/two.rpsd"),
+            PathBuf::from("/tmp/ImageBear/one.psd"),
         ];
         write_paths(&list, &paths);
 
         assert_eq!(
             load_last_session(Some(list.clone())),
             vec![
-                PathBuf::from("/tmp/PhotoBear/one.psd"),
-                PathBuf::from("/tmp/PhotoBear/two.rpsd")
+                PathBuf::from("/tmp/ImageBear/one.psd"),
+                PathBuf::from("/tmp/ImageBear/two.rpsd")
             ]
         );
 
@@ -216,8 +216,8 @@ mod tests {
         assert_eq!(
             load_last_session(Some(list)),
             vec![
-                PathBuf::from("/tmp/PhotoBear/one.psd"),
-                PathBuf::from("/tmp/PhotoBear/two.rpsd")
+                PathBuf::from("/tmp/ImageBear/one.psd"),
+                PathBuf::from("/tmp/ImageBear/two.rpsd")
             ]
         );
     }

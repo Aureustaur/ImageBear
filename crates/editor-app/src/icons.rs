@@ -897,7 +897,7 @@ pub fn icon_button(
     resp.on_hover_text(tooltip)
 }
 
-/// Paints the PhotoBear paw mark. The 256px raster icon turns to mush at menu-bar size,
+/// Paints the ImageBear paw mark. The 256px raster icon turns to mush at menu-bar size,
 /// so chrome uses this vector version instead.
 pub fn draw_paw_logo(painter: &egui::Painter, rect: Rect, color: Color32) {
     let s = rect.width().min(rect.height());

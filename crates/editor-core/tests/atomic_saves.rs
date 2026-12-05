@@ -19,7 +19,7 @@ fn assert_no_temp_files(dir: &Path) {
     for entry in fs::read_dir(dir).expect("read test directory") {
         let name = entry.expect("directory entry").file_name();
         assert!(
-            !name.to_string_lossy().starts_with(".photobear-"),
+            !name.to_string_lossy().starts_with(".imagebear-"),
             "temporary file left behind: {}",
             name.to_string_lossy()
         );
@@ -43,7 +43,7 @@ fn save_twice(dir: &Path, name: &str, save: impl Fn(&Path)) {
 
 #[test]
 fn every_public_save_path_keeps_one_backup() {
-    let dir = std::env::temp_dir().join(format!("photobear-atomic-public-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("imagebear-atomic-public-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("create test directory");
 

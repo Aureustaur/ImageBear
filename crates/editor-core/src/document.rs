@@ -6282,7 +6282,7 @@ mod tests {
         let exported = export_document_svg(&doc);
         assert!(exported.contains("<path"));
         assert!(exported.contains("<text"));
-        // Verify usvg parses PhotoBear's exported SVG cleanly.
+        // Verify usvg parses ImageBear's exported SVG cleanly.
         let parsed = VectorLayer::from_svg_str(exported, Affine2D::IDENTITY, 128, 128);
         assert!(parsed.is_ok());
 

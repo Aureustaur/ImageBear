@@ -111,7 +111,7 @@ pub fn show_menu_bar(
         let (logo_rect, logo_resp) =
             ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
         crate::icons::draw_paw_logo(ui.painter(), logo_rect, crate::theme::CS6_LOGO_PAW);
-        logo_resp.on_hover_text("PhotoBear");
+        logo_resp.on_hover_text("ImageBear");
         ui.add_space(6.0);
 
         ui.menu_button("File", |ui| {
@@ -1325,7 +1325,7 @@ pub fn show_menu_bar(
                 ui.close();
             }
             ui.separator();
-            if ui.button("About PhotoBear").clicked() {
+            if ui.button("About ImageBear").clicked() {
                 action = MenuAction::ShowAboutDialog;
                 ui.close();
             }

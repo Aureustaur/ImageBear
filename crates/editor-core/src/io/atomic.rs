@@ -160,7 +160,7 @@ fn sibling_temp_path(path: &Path) -> PathBuf {
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
     let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    parent.join(format!(".photobear-{}-{sequence}.tmp", std::process::id()))
+    parent.join(format!(".imagebear-{}-{sequence}.tmp", std::process::id()))
 }
 
 fn backup_path(path: &Path) -> PathBuf {
@@ -182,7 +182,7 @@ mod tests {
         fn new(label: &str) -> Self {
             let sequence = TEST_DIR_SEQUENCE.fetch_add(1, Ordering::Relaxed);
             let dir = std::env::temp_dir().join(format!(
-                "photobear-atomic-{label}-{}-{sequence}",
+                "imagebear-atomic-{label}-{}-{sequence}",
                 std::process::id()
             ));
             let _ = fs::remove_dir_all(&dir);
@@ -205,7 +205,7 @@ mod tests {
         for entry in fs::read_dir(dir).expect("read test directory") {
             let name = entry.expect("directory entry").file_name();
             assert!(
-                !name.to_string_lossy().starts_with(".photobear-"),
+                !name.to_string_lossy().starts_with(".imagebear-"),
                 "temporary file left behind: {}",
                 name.to_string_lossy()
             );

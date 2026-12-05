@@ -1,6 +1,6 @@
 //! Core document model, sparse 256x256 tile engine, blending, compositing,
 //! selections, vector/SVG & text layers, deterministic brush/retouch/fill tools,
-//! history, and raster/SVG I/O for PhotoBear.
+//! history, and raster/SVG I/O for ImageBear.
 
 pub mod adjustments;
 pub mod animation;
