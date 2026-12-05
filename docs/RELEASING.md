@@ -50,4 +50,5 @@ and Latest status. Draft-first is required so a partial upload is never locked.
 Engine tags use `editor-core-vX.Y.Z`. The engine workflow verifies the tag
 version, runs the engine tests, packages the crate, publishes checksums, and
 attests the crate. Keep the compatibility matrix and the release body aligned
-with ImageBear and CutBear support.
+with ImageBear, [InkBear](https://github.com/morganlowe/InkBear), and
+[CutBear](https://github.com/morganlowe/CutBear) support.

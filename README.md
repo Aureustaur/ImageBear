@@ -6,7 +6,7 @@
 
   **A local-first raster and vector image editor built in Rust**
 
-  [![Version: v2.0.4](https://img.shields.io/badge/Version-v2.0.4-success.svg)](https://github.com/morganlowe/ImageBear/releases)
+  [![Version: v2.0.5](https://img.shields.io/badge/Version-v2.0.5-success.svg)](https://github.com/morganlowe/ImageBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
   [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS-orange.svg)](#install)
   [![Stack: Rust | egui](https://img.shields.io/badge/Stack-Rust_%7C_egui-red.svg)](#architecture)
@@ -16,7 +16,7 @@
 
   ---
 
-  [Why ImageBear](#why-imagebear) - [Features](#features) - [Formats](#supported-formats) - [Bit depth](#bit-depth) - [Install](#install) - [Build](#build-from-source) - [CLI](#command-line) - [Actions](#actions-and-batch-processing) - [Architecture](#architecture) - [Compatibility](COMPATIBILITY.md) - [Shortcuts](#keyboard-shortcuts) - [License](#license)
+  [Why ImageBear](#why-imagebear) - [Features](#features) - [Formats](#supported-formats) - [Bit depth](#bit-depth) - [Install](#install) - [Build](#build-from-source) - [CLI](#command-line) - [Actions](#actions-and-batch-processing) - [Architecture](#architecture) - [Related Projects](#related-projects) - [Compatibility](COMPATIBILITY.md) - [Shortcuts](#keyboard-shortcuts) - [License](#license)
 </div>
 
 ---
@@ -34,7 +34,8 @@ upload step, and no telemetry. Open a file, edit it, save it, and keep it on you
 | Goal | Application |
 | :--- | :--- |
 | Edit images, composites, vectors, text, and animation | **ImageBear** |
-| Paint and illustrate with a SAI or Clip Studio Paint style workspace | **InkBear** |
+| Paint and illustrate with a SAI or Clip Studio Paint style workspace | **[InkBear](https://github.com/morganlowe/InkBear)** |
+| Paint a piece, then finish it with image editing | Install both; save an RPSD in InkBear, then open it in ImageBear |
 | Cut vinyl, make signs, or send jobs to a plotter | **CutBear** |
 | Edit a design and then cut it | Install both; save an RPSD or PSD in ImageBear, then open it in CutBear |
 

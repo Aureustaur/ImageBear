@@ -1,8 +1,9 @@
 # Compatibility
 
-ImageBear and CutBear share the `editor-core` document engine. The engine is
-versioned separately from the ImageBear application so cutter releases do not
-silently change document behavior.
+ImageBear, [InkBear](https://github.com/morganlowe/InkBear), and
+[CutBear](https://github.com/morganlowe/CutBear) share the `editor-core` document
+engine. The engine is versioned separately from the applications so application
+releases do not silently change document behavior.
 
 ## Engine contract
 
@@ -26,6 +27,10 @@ Releases through 1.2.2 were published as PhotoBear.
 | 0.1.0 | `v1.1.0` | 1.1.0 | Initial split; the 1.1.0 release bundled both apps |
 | 0.1.2 | `editor-core-v1.2.2` | 1.2.2 | First published split release; shared fixture suite |
 | - | `editor-core-v2.0.0` | 2.0.0 | ImageBear rebrand; CutBear remains on 1.2.2 until its next update |
+
+InkBear currently builds against the sibling `../ImageBear/crates/editor-core`
+checkout rather than pinning an engine tag. Add an InkBear row when it pins a
+released engine tag.
 
 <!-- legacy names:start -->
 `editor-core-v1.2.1` was published as an engine contract, but no PhotoBear 1.2.1

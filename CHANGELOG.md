@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.5] - 2026-12-05
+
 ### Added
 
 - Bristle tip settings: `BrushSettings::curl`, `hair_count` and `strand_length` replace the fixed
@@ -23,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Bristle hairs thin and fade over the last third of their own length instead of stopping at a
   blunt cut, so a fur strand ends as a painted hair and a hooked tip reads as a point.
+- Documented InkBear across the app guide, install notes, related projects, compatibility
+  notes, and engine release notes. The app chart now links InkBear and shows the paint-then-edit
+  workflow.
+- Release pages now include a Related projects section linking InkBear and CutBear.
 
 ## [2.0.4] - 2026-12-05
 

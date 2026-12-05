@@ -52,8 +52,10 @@ fi
 
 lead="$(awk '
   /^### / { in_section = 1; next }
-  in_section && /^- / { sub(/^- /, ""); print; exit }
-' "$changes")"
+  in_section && /^- / { collecting = 1; sub(/^- /, ""); print; next }
+  collecting && /^  / { print; next }
+  collecting { exit }
+' "$changes" | tr '\n' ' ' | sed -E 's/[[:space:]]+/ /g')"
 lead="$(printf '%s' "$lead" | sed -E 's/\[([^]]+)\]\([^)]*\)/\1/g')"
 lead="${lead%%.*}"
 summary="This release contains ${total} categorized changes."
@@ -137,6 +139,10 @@ issues_url="${repo_url}/issues"
 
   printf '## Upgrading\n\n'
   printf 'Review the changes below before replacing an existing install. Existing ImageBear projects and preferences are intended to carry over; see the [changelog](%s) for migration notes.\n\n' "$changelog_url"
+
+  printf '## Related projects\n\n'
+  printf 'InkBear is the painting-focused app on the same editor core at [github.com/morganlowe/InkBear](https://github.com/morganlowe/InkBear).\n'
+  printf 'CutBear is the local-first cutter application and CLI at [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear).\n\n'
 
   printf '## Changes\n\n'
   cat "$changes"

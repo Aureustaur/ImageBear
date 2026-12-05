@@ -41,6 +41,14 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.5" date="2026-12-05">
+      <description>
+        <p>
+          Added bristle tip controls and documented InkBear across the app guide,
+          install notes, compatibility notes, and release pages.
+        </p>
+      </description>
+    </release>
     <release version="2.0.4" date="2026-12-05">
       <description>
         <p>

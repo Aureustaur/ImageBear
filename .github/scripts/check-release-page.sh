@@ -20,6 +20,7 @@ required_sections=(
   "## Download"
   "## Requirements"
   "## Upgrading"
+  "## Related projects"
   "## Changes"
   "## Verification"
   "## Known issues"
