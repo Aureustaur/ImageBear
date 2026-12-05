@@ -127,15 +127,19 @@ def check_icon_tree(root: Path, label: str) -> None:
     hicolor = root / "usr/share/icons/hicolor"
     png = hicolor / "256x256/apps" / f"{icon}.png"
     scalable = hicolor / "scalable/apps" / f"{icon}.svg"
-    root_png = root / f"{icon}.png"
-    root_svg = root / f"{icon}.svg"
+    # Portable archives keep the icon beside the executable inside their own
+    # directory instead of under usr/share. Accept either placement.
+    root_pngs = [root / f"{icon}.png", *sorted(root.rglob(f"{icon}.png"))]
+    root_svgs = [root / f"{icon}.svg", *sorted(root.rglob(f"{icon}.svg"))]
+    root_png = next((path for path in root_pngs if path.is_file()), None)
+    root_svg = next((path for path in root_svgs if path.is_file()), None)
     if png.is_file():
         read_png(png, 256)
     elif scalable.is_file():
         read_svg(scalable, "0 0 2048 2048")
-    elif root_png.is_file():
+    elif root_png is not None:
         read_png(root_png, 256)
-    elif root_svg.is_file():
+    elif root_svg is not None:
         read_svg(root_svg, "0 0 2048 2048")
     else:
         fail(f"{label}: desktop icon {icon!r} has no installed PNG or SVG")

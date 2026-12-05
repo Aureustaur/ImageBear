@@ -6,7 +6,7 @@
 
   **A local-first raster and vector image editor built in Rust**
 
-  [![Version: v2.0.3](https://img.shields.io/badge/Version-v2.0.3-success.svg)](https://github.com/morganlowe/ImageBear/releases)
+  [![Version: v2.0.4](https://img.shields.io/badge/Version-v2.0.4-success.svg)](https://github.com/morganlowe/ImageBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
   [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS-orange.svg)](#install)
   [![Stack: Rust | egui](https://img.shields.io/badge/Stack-Rust_%7C_egui-red.svg)](#architecture)
