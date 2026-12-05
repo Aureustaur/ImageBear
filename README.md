@@ -103,6 +103,14 @@ PSD support covers layered import and export for the features ImageBear implemen
 complete implementation of every PSD feature. RPSD is ImageBear's native lossless
 layered format and preserves the full document model.
 
+## Metadata
+
+ImageBear preserves ICC color profiles for PNG, PSD, and RPSD outputs. It does not copy
+XMP, EXIF, or IPTC metadata into exported images; exports contain the rendered pixels and,
+where supported, the document ICC profile. Keep the source file or the native RPSD project
+when those fields matter. See [docs/METADATA.md](docs/METADATA.md) for the full policy and
+the decision about standard XMP identifiers.
+
 ## Install
 
 ### Prebuilt Releases
@@ -176,8 +184,9 @@ make gate
 cargo fmt --all -- --check
 ```
 
-`make gate` runs Clippy with warnings denied and the full offline test suite. The project is
-tested offline and uses pure-Rust, permissively licensed crates.
+`make gate` runs the branding check, Clippy with warnings denied, and the full offline test
+suite. The project is tested offline and uses pure-Rust, permissively licensed crates. Release steps are documented in
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ## Command Line
 

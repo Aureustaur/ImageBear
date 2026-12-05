@@ -175,6 +175,11 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Fetch locked dependencies for notices
+        run: cargo fetch --locked
+
       - name: Assemble combined checksum manifest
         shell: bash
         run: |
@@ -186,11 +191,39 @@ jobs:
             > artifacts/SHA256SUMS.txt
           cat artifacts/SHA256SUMS.txt
 
+      - name: Generate release manifest
+        shell: bash
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: bash .github/scripts/release-manifest.sh "${{ github.ref_name }}" artifacts artifacts/release.json
+
+      - name: Generate third-party notices
+        shell: bash
+        run: bash .github/scripts/release-third-party.sh artifacts/THIRD_PARTY_NOTICES.md
+
+      - name: Generate release SBOM
+        shell: bash
+        run: bash .github/scripts/release-sbom.sh "${{ github.ref_name }}" artifacts/release-sbom.cdx.json
+
       - name: Generate structured release notes
         shell: bash
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: bash .github/scripts/release-notes.sh "${{ github.ref_name }}" artifacts release-notes.md
+
+      - name: Check release notes branding
+        shell: bash
+        run: bash .github/scripts/check-branding.sh release-notes.md
+
+      - name: Verify release inputs
+        shell: bash
+        run: |
+          test -s artifacts/release.json
+          test -s artifacts/release-sbom.cdx.json
+          test -s artifacts/THIRD_PARTY_NOTICES.md
+          jq -e '.schemaVersion == 1 and (.assets | length > 0)' artifacts/release.json >/dev/null
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.5"' artifacts/release-sbom.cdx.json >/dev/null
+          (cd artifacts && sha256sum -c SHA256SUMS.txt)
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -205,8 +238,14 @@ jobs:
         with:
           name: ImageBear ${{ github.ref_name }}
           body_path: release-notes.md
-          make_latest: true
+          draft: true
           files: artifacts/*
+
+      - name: Publish verified release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
 
   verify-published:
     needs: publish
@@ -219,6 +258,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir published
 
+      - name: Verify published manifest
+        run: |
+          jq -e '.schemaVersion == 1 and (.assets | length > 0)' published/release.json >/dev/null
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.5"' published/release-sbom.cdx.json >/dev/null
+
       - name: Verify published assets
         run: |
           cd published
@@ -228,3 +272,8 @@ jobs:
           unzip -tq imagebear-macos-aarch64.zip >/dev/null
           dpkg-deb --info imagebear-linux-amd64.deb >/dev/null
           test -s imagebear-windows-x86_64-setup.exe
+
+      - name: Verify release page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/check-release-page.sh "$GITHUB_REF_NAME" published

@@ -253,6 +253,59 @@ mod tests {
         image::load_from_memory(&png).unwrap();
     }
 
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = 0xffff_ffffu32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                let mask = (crc & 1).wrapping_neg();
+                crc = (crc >> 1) ^ (0xedb8_8320 & mask);
+            }
+        }
+        !crc
+    }
+
+    fn with_xmp_text_chunk(png: &[u8]) -> Vec<u8> {
+        let iend = png.len() - 12;
+        assert_eq!(&png[iend + 4..iend + 8], b"IEND");
+
+        let data = b"XML:com.adobe.xmp\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"></x:xmpmeta>";
+        let mut chunk = Vec::new();
+        chunk.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        chunk.extend_from_slice(b"tEXt");
+        chunk.extend_from_slice(data);
+        let mut crc_input = Vec::from(&b"tEXt"[..]);
+        crc_input.extend_from_slice(data);
+        chunk.extend_from_slice(&crc32(&crc_input).to_be_bytes());
+
+        let mut tagged = Vec::with_capacity(png.len() + chunk.len());
+        tagged.extend_from_slice(&png[..iend]);
+        tagged.extend_from_slice(&chunk);
+        tagged.extend_from_slice(&png[iend..]);
+        tagged
+    }
+
+    #[test]
+    fn png_export_does_not_copy_xmp_metadata() {
+        let clean = crate::document::encode_png_rgba8(1, 1, &[255, 0, 0, 255]).unwrap();
+        let tagged = with_xmp_text_chunk(&clean);
+        assert!(
+            tagged
+                .windows(b"XML:com.adobe.xmp".len())
+                .any(|window| window == b"XML:com.adobe.xmp")
+        );
+
+        let decoded = image::load_from_memory(&tagged).unwrap().to_rgba8();
+        let reencoded =
+            crate::document::encode_png_rgba8(decoded.width(), decoded.height(), decoded.as_raw())
+                .unwrap();
+        assert!(
+            !reencoded
+                .windows(b"XML:com.adobe.xmp".len())
+                .any(|window| window == b"XML:com.adobe.xmp")
+        );
+    }
+
     #[test]
     fn all_10_export_formats_encode_cleanly() {
         let doc = CanvasDoc::new_blank(

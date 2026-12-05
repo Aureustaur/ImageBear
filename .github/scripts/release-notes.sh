@@ -6,6 +6,7 @@ tag="${1:?usage: release-notes.sh TAG ARTIFACTS_DIR OUTPUT_FILE}"
 artifacts="${2:?usage: release-notes.sh TAG ARTIFACTS_DIR OUTPUT_FILE}"
 output="${3:?usage: release-notes.sh TAG ARTIFACTS_DIR OUTPUT_FILE}"
 repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
+repo_url="https://github.com/${repo}"
 version="${tag#v}"
 
 changes="$(mktemp)"
@@ -81,7 +82,8 @@ fi
           echo "Invalid SHA-256 for ${asset}: ${checksum}" >&2
           exit 1
         fi
-        printf '| `%s` | `%s` |\n' "$asset" "$checksum"
+        printf '| [`%s`](%s/releases/download/%s/%s) | `%s` |\n' \
+          "$asset" "$repo_url" "$tag" "$asset" "$checksum"
       done
 } > "$asset_table"
 
@@ -104,20 +106,72 @@ if [ -z "$compare_base" ]; then
   exit 1
 fi
 compare_url="https://github.com/${repo}/compare/${compare_base}...${tag}"
+readme_url="${repo_url}/blob/${tag}/README.md"
+install_url="${readme_url}#install"
+changelog_url="${repo_url}/blob/${tag}/CHANGELOG.md"
+metadata_url="${repo_url}/blob/main/docs/METADATA.md"
+license_url="${repo_url}/blob/${tag}/LICENSE"
+issues_url="${repo_url}/issues"
 
 {
   printf '# ImageBear %s\n\n' "$tag"
   printf '%s\n\n' "$summary"
+
+  printf '## Download\n\n'
+  printf '| Platform | Asset | Install |\n'
+  printf '| :--- | :--- | :--- |\n'
+  printf '| Linux x86_64 | [`imagebear-linux-amd64.deb`](%s/releases/download/%s/imagebear-linux-amd64.deb) | `sudo apt install ./imagebear-linux-amd64.deb` |\n' "$repo_url" "$tag"
+  printf '| Linux x86_64 | [`imagebear-linux-x86_64.tar.gz`](%s/releases/download/%s/imagebear-linux-x86_64.tar.gz) | Extract, then run `./imagebear/imagebear` |\n' "$repo_url" "$tag"
+  printf '| Windows x86_64 | [`imagebear-windows-x86_64-setup.exe`](%s/releases/download/%s/imagebear-windows-x86_64-setup.exe) | Run the installer |\n' "$repo_url" "$tag"
+  printf '| Windows x86_64 | [`imagebear-windows-x86_64.zip`](%s/releases/download/%s/imagebear-windows-x86_64.zip) | Extract, then run `imagebear.exe` |\n' "$repo_url" "$tag"
+  printf '| macOS Apple Silicon | [`imagebear-macos-aarch64.zip`](%s/releases/download/%s/imagebear-macos-aarch64.zip) | Extract `ImageBear.app` and drag it to Applications |\n\n' "$repo_url" "$tag"
+  printf 'The macOS and Windows builds are unsigned. macOS may require right-clicking the app and choosing Open; Windows SmartScreen may warn on first launch.\n\n'
+
+  printf '## Requirements\n\n'
+  printf -- '- Linux x86_64 with X11 or Wayland.\n'
+  printf -- '- Windows x86_64.\n'
+  printf -- '- macOS Apple Silicon (arm64).\n'
+  printf -- '- A working graphics driver supported by the bundled renderer.\n\n'
+  printf 'See the [install and build notes](%s) for desktop integration and Wayland details.\n\n' "$install_url"
+
+  printf '## Upgrading\n\n'
+  printf 'Review the changes below before replacing an existing install. Existing ImageBear projects and preferences are intended to carry over; see the [changelog](%s) for migration notes.\n\n' "$changelog_url"
+
   printf '## Changes\n\n'
   cat "$changes"
+
   printf '\n## Verification\n\n'
+  printf 'Download every asset and `SHA256SUMS.txt` into one directory, then run:\n\n'
+  printf '```sh\nsha256sum -c SHA256SUMS.txt\n```\n\n'
+  printf 'To verify a downloaded asset against its GitHub build provenance:\n\n'
+  printf '```sh\ngh attestation verify imagebear-linux-amd64.deb --repo %s\n```\n\n' "$repo"
+  printf 'Repeat the attestation command for each platform asset.\n\n'
   printf -- '- `cargo fmt --all -- --check` passed for the tagged commit.\n'
   printf -- '- `make gate` passed (Clippy with warnings denied and the full offline test suite).\n'
   printf -- '- `cargo build --release --locked` completed on Linux, Windows, and macOS.\n'
   printf -- '- Platform archives were assembled and checksummed on all three platforms.\n\n'
+
+  printf '## Known issues\n\n'
+  printf -- '- The macOS and Windows builds are unsigned, so the operating system may show a first-launch warning.\n'
+  printf -- '- XMP, EXIF, and IPTC metadata are not copied into exports; ICC profiles are preserved where supported.\n'
+  printf -- '- PSD support covers the features ImageBear implements, not every PSD feature. See the [README](%s) for compatibility notes.\n\n' "$readme_url"
+
+  printf '## Metadata\n\n'
+  printf 'XMP, EXIF, and IPTC metadata are not copied into exported images. ICC profiles are preserved where supported. See the [metadata policy](%s).\n\n' "$metadata_url"
+
   printf '## Assets\n\n'
   cat "$asset_table"
-  printf '\nSHA-256 manifests are also published as `SHA256SUMS-*.txt` files.\n\n'
+  printf '\nEvery asset has a companion `SHA256SUMS-*.txt` manifest; the combined `SHA256SUMS.txt` is attached as well. A machine-readable `release.json` manifest with the commit, asset sizes, and SHA-256 hashes, a `release-sbom.cdx.json` CycloneDX SBOM, and a `THIRD_PARTY_NOTICES.md` crate inventory are also attached.\n\n'
+
+  printf '## License\n\n'
+  printf 'ImageBear is released under the [Apache License 2.0](%s).\n\n' "$license_url"
+
+  printf '## Privacy\n\n'
+  printf 'ImageBear is local-first: no network client, account system, telemetry, or generative AI. See the [security and privacy section](%s#security-and-privacy) in the README.\n\n' "$readme_url"
+
+  printf '## Support\n\n'
+  printf 'Report bugs and ask questions in the [issue tracker](%s).\n\n' "$issues_url"
+
   printf '## Compare\n\n'
   printf '[%s](%s)\n' "$compare_label" "$compare_url"
 } > "$output"

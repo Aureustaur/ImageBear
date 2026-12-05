@@ -54,14 +54,41 @@ jobs:
           name: editor-core ${{ steps.version.outputs.version }}
           make_latest: false
           body: |
+            # editor-core ${{ steps.version.outputs.version }}
+
             Standalone `imagebear-editor-core` crate for ImageBear and CutBear.
 
-            This release is the engine target for ImageBear 2.0.1. CutBear
-            remains on `editor-core-v1.2.2` until its next engine update. The
-            crate retains the `editor_core` library name so existing consumers
-            keep their imports.
+            ## Compatibility
 
-            Verify the source archive with the published checksum.
+            - See the [ImageBear releases](https://github.com/morganlowe/ImageBear/releases)
+              for the current editor.
+            - See the [CutBear releases](https://github.com/morganlowe/CutBear/releases)
+              for the current cutter.
+            - The crate retains the `editor_core` library name so existing consumers
+              keep their imports. See the compatibility notes in the
+              [ImageBear repository](https://github.com/morganlowe/ImageBear/blob/main/COMPATIBILITY.md).
+
+            ## Verification
+
+            Download the `.crate` and `SHA256SUMS.txt`, then run:
+
+            ```sh
+            sha256sum -c SHA256SUMS.txt
+            ```
+
+            Verify the crate provenance with:
+
+            ```sh
+            gh attestation verify imagebear-editor-core-${{ steps.version.outputs.version }}.crate --repo morganlowe/ImageBear
+            ```
+
+            ## License
+
+            Apache License 2.0.
+
+            ## Support
+
+            Report engine issues in the [ImageBear issue tracker](https://github.com/morganlowe/ImageBear/issues).
           files: |
             target/package/*.crate
             target/package/SHA256SUMS.txt

@@ -1902,6 +1902,14 @@ pub fn show_export_modal(
                 }
             });
 
+            ui.label(
+                egui::RichText::new(
+                    "XMP, EXIF, and IPTC metadata are not copied. ICC profiles are preserved where supported.",
+                )
+                .small()
+                .color(THEME_TEXT_MUTED),
+            );
+
             let previewing = dlg.preview_job.is_some() || dlg.preview_dirty;
             if dlg.cached_size_bytes == 0 && previewing {
                 ui.horizontal(|ui| {
