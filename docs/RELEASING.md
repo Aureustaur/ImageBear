@@ -20,9 +20,8 @@
    `git tag -a vX.Y.Z -m "ImageBear vX.Y.Z"`.
 3. Push `main` and the tag. Never move or delete a published tag.
 4. Let the Release workflow run. The publish job creates a draft, attaches all
-   assets, generates `release.json`, `release-sbom.cdx.json`, and
-   `THIRD_PARTY_NOTICES.md`, checks the generated notes, and only then publishes
-   the release.
+   assets, generates `release.json`, verifies the draft assets and checksums,
+   and only then publishes the release.
 5. Confirm the Release workflow and the follow-up release-page check pass.
 6. Download the published assets and run the checks in
    [Release verification](#release-verification).

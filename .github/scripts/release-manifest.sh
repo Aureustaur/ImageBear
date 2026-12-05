@@ -14,7 +14,6 @@ checksums="$artifacts/SHA256SUMS.txt"
 }
 
 commit="$(git rev-parse "${tag}^{}")"
-released_at="$(git log -1 --format=%cI "$tag")"
 repo_url="https://github.com/${repo}"
 assets='[]'
 
@@ -47,7 +46,6 @@ jq -n \
   --arg version "${tag#v}" \
   --arg tag "$tag" \
   --arg commit "$commit" \
-  --arg releasedAt "$released_at" \
   --arg repository "$repo" \
   --arg releaseUrl "${repo_url}/releases/tag/${tag}" \
   --arg changelogUrl "${repo_url}/blob/${tag}/CHANGELOG.md" \
@@ -59,7 +57,6 @@ jq -n \
     version: $version,
     tag: $tag,
     commit: $commit,
-    releasedAt: $releasedAt,
     repository: $repository,
     releaseUrl: $releaseUrl,
     changelogUrl: $changelogUrl,

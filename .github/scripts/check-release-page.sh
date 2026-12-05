@@ -41,17 +41,20 @@ fail() {
   exit 1
 }
 
-tmp="$(mktemp)"
+release_json="$(mktemp)"
+body_tmp="$(mktemp)"
 cleanup() {
-  rm -f "$tmp"
+  rm -f "$release_json" "$body_tmp"
 }
 trap cleanup EXIT
 
+gh release view "$tag" --repo "$repo" \
+  --json body,isDraft,isPrerelease,assets > "$release_json"
+jq -r .body "$release_json" > "$body_tmp"
 if [ -n "$notes_override" ]; then
   notes="$notes_override"
 else
-  gh release view "$tag" --repo "$repo" --json body --jq .body > "$tmp"
-  notes="$tmp"
+  notes="$body_tmp"
 fi
 
 [ -s "$notes" ] || fail "release notes are empty"
@@ -66,8 +69,7 @@ if ! bash "$(dirname "$0")/check-branding.sh" "$notes"; then
   fail "release notes contain branding"
 fi
 
-release_state="$(gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease --jq '[.isDraft, .isPrerelease] | @tsv')"
-if [ "$release_state" != $'false\tfalse' ]; then
+if ! jq -e '(.isDraft == false) and (.isPrerelease == false)' "$release_json" >/dev/null; then
   fail "release is still a draft or marked prerelease"
 fi
 
@@ -76,7 +78,7 @@ if [ "$latest_tag" != "$tag" ]; then
   fail "release is not latest: ${latest_tag:-none}"
 fi
 
-published_assets="$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')"
+published_assets="$(jq -r '.assets[].name' "$release_json")"
 for asset in "${expected_assets[@]}"; do
   if ! printf '%s\n' "$published_assets" | grep -Fxq "$asset"; then
     fail "missing release asset: $asset"

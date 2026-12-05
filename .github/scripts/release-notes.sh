@@ -109,7 +109,7 @@ compare_url="https://github.com/${repo}/compare/${compare_base}...${tag}"
 readme_url="${repo_url}/blob/${tag}/README.md"
 install_url="${readme_url}#install"
 changelog_url="${repo_url}/blob/${tag}/CHANGELOG.md"
-metadata_url="${repo_url}/blob/main/docs/METADATA.md"
+metadata_url="${repo_url}/blob/${tag}/docs/METADATA.md"
 license_url="${repo_url}/blob/${tag}/LICENSE"
 issues_url="${repo_url}/issues"
 
@@ -161,7 +161,7 @@ issues_url="${repo_url}/issues"
 
   printf '## Assets\n\n'
   cat "$asset_table"
-  printf '\nEvery asset has a companion `SHA256SUMS-*.txt` manifest; the combined `SHA256SUMS.txt` is attached as well. A machine-readable `release.json` manifest with the commit, asset sizes, and SHA-256 hashes, a `release-sbom.cdx.json` CycloneDX SBOM, and a `THIRD_PARTY_NOTICES.md` crate inventory are also attached.\n\n'
+  printf '\nEvery platform archive has a companion `SHA256SUMS-*.txt` manifest; the combined `SHA256SUMS.txt` is attached as well. A machine-readable `release.json` manifest with the commit, asset sizes, and SHA-256 hashes, and a `release-sbom.cdx.json` CycloneDX SBOM, are also attached.\n\n'
 
   printf '## License\n\n'
   printf 'ImageBear is released under the [Apache License 2.0](%s).\n\n' "$license_url"

@@ -141,6 +141,11 @@ jobs:
         env:
           matrix_artifact: ${{ matrix.artifact }}
 
+      - name: Generate release SBOM
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash .github/scripts/release-sbom.sh "$GITHUB_REF_NAME" release/release-sbom.cdx.json
+
       - name: Checksums
         shell: bash
         run: |
@@ -175,11 +180,6 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-
-      - name: Fetch locked dependencies for notices
-        run: cargo fetch --locked
-
       - name: Assemble combined checksum manifest
         shell: bash
         run: |
@@ -197,14 +197,6 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: bash .github/scripts/release-manifest.sh "${{ github.ref_name }}" artifacts artifacts/release.json
 
-      - name: Generate third-party notices
-        shell: bash
-        run: bash .github/scripts/release-third-party.sh artifacts/THIRD_PARTY_NOTICES.md
-
-      - name: Generate release SBOM
-        shell: bash
-        run: bash .github/scripts/release-sbom.sh "${{ github.ref_name }}" artifacts/release-sbom.cdx.json
-
       - name: Generate structured release notes
         shell: bash
         env:
@@ -214,16 +206,6 @@ jobs:
       - name: Check release notes branding
         shell: bash
         run: bash .github/scripts/check-branding.sh release-notes.md
-
-      - name: Verify release inputs
-        shell: bash
-        run: |
-          test -s artifacts/release.json
-          test -s artifacts/release-sbom.cdx.json
-          test -s artifacts/THIRD_PARTY_NOTICES.md
-          jq -e '.schemaVersion == 1 and (.assets | length > 0)' artifacts/release.json >/dev/null
-          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.5"' artifacts/release-sbom.cdx.json >/dev/null
-          (cd artifacts && sha256sum -c SHA256SUMS.txt)
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -241,6 +223,18 @@ jobs:
           draft: true
           files: artifacts/*
 
+      - name: Verify draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          mkdir draft
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir draft
+          jq -e '.schemaVersion == 1 and (.assets | length > 0)' draft/release.json >/dev/null
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.5"' draft/release-sbom.cdx.json >/dev/null
+          (cd draft && sha256sum -c SHA256SUMS.txt)
+
       - name: Publish verified release
         shell: bash
         env:
@@ -252,6 +246,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      attestations: read
     steps:
       - name: Download published release
         env:
