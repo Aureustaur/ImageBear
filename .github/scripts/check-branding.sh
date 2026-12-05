@@ -2,8 +2,10 @@
 
 set -euo pipefail
 
-# Scan project text for inherited editor branding. Standard XMP identifiers are
-# protocol constants, not product branding, so they are removed before matching.
+# Scan project text and packaged archives for inherited editor branding.
+# Standard XMP identifiers are protocol constants, not product branding, so they
+# are removed before matching. Archives are extracted into a temporary directory
+# and their text payload is checked with the same rules.
 script_path=".github/scripts/check-branding.sh"
 banned='(^|[^[:alnum:]_])(adobe|photoshop|cs6|creative suite|creative cloud|illustrator|indesign|lightroom|after effects|premiere pro|acrobat|camera raw|substance 3d)([^[:alnum:]_]|$)'
 xmp_allowlist=(
@@ -14,6 +16,11 @@ xmp_allowlist=(
 )
 
 failed=0
+
+fail() {
+  printf 'Branding check: %s\n' "$*" >&2
+  failed=1
+}
 
 check_file() {
   local file="$1"
@@ -30,8 +37,7 @@ check_file() {
     if [ "$status" -eq 1 ]; then
       return 0
     fi
-    printf 'Branding check: could not scan %s\n' "$file" >&2
-    failed=1
+    fail "could not scan $file"
     return 0
   }
 
@@ -45,9 +51,103 @@ check_file() {
   done <<< "$matches"
 }
 
+check_archive() {
+  local archive="$1"
+  local tmp listing
+
+  tmp="$(mktemp -d)" || {
+    fail "could not create a temporary directory"
+    return 0
+  }
+
+  case "$archive" in
+    *.tar.gz|*.tgz)
+      if ! listing="$(tar -tzf "$archive")"; then
+        fail "could not list archive: $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      if printf '%s\n' "$listing" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+        fail "archive contains an unsafe path: $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      if ! tar -xzf "$archive" -C "$tmp"; then
+        fail "could not extract archive: $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      ;;
+    *.zip)
+      if ! command -v unzip >/dev/null 2>&1; then
+        fail "unzip is required to inspect $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      if ! listing="$(unzip -Z1 "$archive")"; then
+        fail "could not list archive: $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      if printf '%s\n' "$listing" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+        fail "archive contains an unsafe path: $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      if ! unzip -q "$archive" -d "$tmp"; then
+        fail "could not extract archive: $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      ;;
+    *.deb)
+      if ! command -v dpkg-deb >/dev/null 2>&1; then
+        fail "dpkg-deb is required to inspect $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      if ! dpkg-deb -x "$archive" "$tmp"; then
+        fail "could not extract package: $archive"
+        rm -rf "$tmp"
+        return 0
+      fi
+      ;;
+    *)
+      rm -rf "$tmp"
+      check_file "$archive"
+      return 0
+      ;;
+  esac
+
+  check_path "$tmp"
+  rm -rf "$tmp"
+}
+
+check_path() {
+  local path="$1"
+  local file
+
+  if [ ! -e "$path" ]; then
+    fail "path not found: $path"
+    return 0
+  fi
+
+  if [ -d "$path" ]; then
+    while IFS= read -r -d '' file; do
+      check_path "$file"
+    done < <(find "$path" -type f -print0)
+    return 0
+  fi
+
+  case "$path" in
+    *.tar.gz|*.tgz|*.zip|*.deb) check_archive "$path" ;;
+    *) check_file "$path" ;;
+  esac
+}
+
 if [ "$#" -gt 0 ]; then
-  for file in "$@"; do
-    check_file "$file"
+  for path in "$@"; do
+    check_path "$path"
   done
 else
   repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || {
@@ -56,7 +156,7 @@ else
   }
   cd "$repo_root"
   while IFS= read -r -d '' file; do
-    check_file "$file"
+    check_path "$file"
   done < <(git ls-files -z --cached --others --exclude-standard)
 fi
 

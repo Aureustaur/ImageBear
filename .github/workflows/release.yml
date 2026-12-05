@@ -180,6 +180,10 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - name: Check packaged branding
+        shell: bash
+        run: bash .github/scripts/check-branding.sh artifacts/*.tar.gz artifacts/*.zip artifacts/*.deb
+
       - name: Assemble combined checksum manifest
         shell: bash
         run: |

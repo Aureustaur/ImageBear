@@ -1,10 +1,13 @@
 # ImageBear quality gate. `make gate` is the check every change must pass.
-.PHONY: gate branding clippy test release install
+.PHONY: gate branding branding-test clippy test release install
 
-gate: branding clippy test
+gate: branding branding-test clippy test
 
 branding:
 	bash .github/scripts/check-branding.sh
+
+branding-test:
+	bash .github/scripts/test-check-branding.sh
 
 clippy:
 	cargo clippy --offline --all-targets -- -D warnings
