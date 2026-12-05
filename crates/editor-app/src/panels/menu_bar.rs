@@ -31,6 +31,8 @@ pub enum MenuAction {
     SavePsdAs,
     ShowSaveForWeb,
     ShowExportDialog,
+    StartActionRecording,
+    StopActionRecording,
     ExportPng,
     ExportPdf,
     ExportSvg,
@@ -97,6 +99,7 @@ pub fn show_menu_bar(
     reopen_last_session: bool,
     shortcuts: &ShortcutSettings,
     has_style_clipboard: bool,
+    action_recording: Option<usize>,
 ) -> MenuAction {
     let mut action = MenuAction::None;
     let keys = |action: ShortcutAction| shortcuts.binding(action).to_string();
@@ -204,6 +207,25 @@ pub fn show_menu_bar(
             if ui.button("Export Vectors to SVG...").clicked() {
                 action = MenuAction::ExportSvg;
                 ui.close();
+            }
+            ui.separator();
+            match action_recording {
+                None => {
+                    if ui.button("Start Recording Actions").clicked() {
+                        action = MenuAction::StartActionRecording;
+                        ui.close();
+                    }
+                }
+                Some(steps) => {
+                    ui.add_enabled(
+                        false,
+                        egui::Button::new(format!("Recording Actions ({steps} steps)")),
+                    );
+                    if ui.button("Stop Recording Actions and Save...").clicked() {
+                        action = MenuAction::StopActionRecording;
+                        ui.close();
+                    }
+                }
             }
             ui.separator();
             if ui.button("Quit").clicked() {

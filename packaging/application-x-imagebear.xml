@@ -6,4 +6,12 @@
     <glob pattern="*.rpsd"/>
     <icon name="imagebear"/>
   </mime-type>
+  <!-- The 1.x name, kept as a documented legacy alias so desktop associations
+       created before 2.0 still resolve. It deliberately has no filename pattern:
+       new documents are application/x-imagebear. -->
+  <mime-type type="application/x-photobear">
+    <comment>ImageBear layered document (legacy 1.x alias)</comment>
+    <comment xml:lang="en">ImageBear layered document (legacy 1.x alias)</comment>
+    <icon name="imagebear"/>
+  </mime-type>
 </mime-info>

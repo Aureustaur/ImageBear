@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.morganlowe.ImageBear</id>
+  <name>ImageBear</name>
+  <summary>Local-first raster and vector image editor</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="io.github.morganlowe">
+    <name>Aureus K'Tharr</name>
+  </developer>
+  <description>
+    <p>
+      ImageBear is a fast, lightweight desktop image editor written in pure Rust. It
+      combines a sparse-tile raster engine with vector paths, editable text, layer
+      styles, frame animation, and a layer-based desktop interface.
+    </p>
+    <p>
+      It is designed for local ownership: no generative AI, no cloud APIs, no
+      accounts, no upload step, and no telemetry. Files are opened, edited, and saved
+      on the machine that runs the editor.
+    </p>
+    <ul>
+      <li>Layers, groups, masks, clipping masks, smart objects, and 27 blend modes.</li>
+      <li>Selections, painting, retouching, adjustments, filters, and layer styles.</li>
+      <li>Bezier paths, vector shapes, editable text, and frame animation.</li>
+      <li>Layered PSD and RPSD projects, flattened exports, and a headless CLI.</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">imagebear.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <image type="source">https://raw.githubusercontent.com/morganlowe/ImageBear/main/assets/screenshots/imagebear-editor.png</image>
+      <caption>Editing a layered document in ImageBear</caption>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://github.com/morganlowe/ImageBear</url>
+  <url type="bugtracker">https://github.com/morganlowe/ImageBear/issues</url>
+  <url type="vcs-browser">https://github.com/morganlowe/ImageBear</url>
+  <provides>
+    <binary>imagebear</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="2.0.2" date="2026-12-05">
+      <description>
+        <p>
+          Added the new app icon and logo, a packaging icon contract, AppImage
+          builds, AppStream screenshots, and ICC/EXIF import handling.
+        </p>
+      </description>
+    </release>
+    <release version="2.0.1" date="2026-12-05">
+      <description>
+        <p>
+          Replaced inherited third-party editor branding with neutral ImageBear
+          terminology in the About dialog, documentation, desktop integration, and
+          source identifiers.
+        </p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -37,6 +37,17 @@ jobs:
       - name: Verify compatibility fixture hashes
         run: (cd compatibility/fixtures && sha256sum -c SHA256SUMS)
 
+      - name: Packaging icon check
+        run: python3 .github/scripts/check-packaging-icons.py --source-only
+
+      - name: AppStream validation
+        run: |
+          if ! command -v appstreamcli >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y appstream
+          fi
+          appstreamcli validate --no-net packaging/io.github.morganlowe.ImageBear.metainfo.xml
+
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
@@ -72,7 +83,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
-            libxrandr-dev libxi-dev libgl1-mesa-dev
+            libxrandr-dev libxi-dev libgl1-mesa-dev patchelf
 
       - name: Build
         run: cargo build --release --locked
@@ -87,13 +98,15 @@ jobs:
           cp target/release/imagebear dist/imagebear/
           cp packaging/imagebear.desktop dist/imagebear/
           cp packaging/application-x-imagebear.xml dist/imagebear/
-          cp assets/imagebear-icon.png dist/imagebear/
+          cp assets/imagebear-icon.png dist/imagebear/imagebear.png
           cp README.md LICENSE dist/imagebear/
           tar -C dist -czf "release/${matrix_artifact}" imagebear
           bash packaging/build-deb.sh imagebear "$version" \
             target/release/imagebear packaging/imagebear.desktop \
             assets/imagebear-icon.png release/imagebear-linux-amd64.deb "" \
             packaging/application-x-imagebear.xml
+          bash packaging/build-appimage.sh target/release/imagebear \
+            release/imagebear-linux-x86_64.AppImage
         env:
           matrix_artifact: ${{ matrix.artifact }}
 
@@ -151,7 +164,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          for asset in release/*.tar.gz release/*.zip release/*.deb release/*.exe; do
+          for asset in release/*.tar.gz release/*.zip release/*.deb release/*.exe release/*.AppImage; do
             name=$(basename "$asset")
             (cd release && sha256sum "$name") > "release/SHA256SUMS-$name.txt"
           done
@@ -182,7 +195,9 @@ jobs:
 
       - name: Check packaged branding
         shell: bash
-        run: bash .github/scripts/check-branding.sh artifacts/*.tar.gz artifacts/*.zip artifacts/*.deb
+        run: |
+          bash .github/scripts/check-branding.sh artifacts/*.tar.gz artifacts/*.zip artifacts/*.deb
+          python3 .github/scripts/check-packaging-icons.py artifacts/*.tar.gz artifacts/*.zip artifacts/*.deb artifacts/*.AppImage
 
       - name: Assemble combined checksum manifest
         shell: bash
@@ -218,6 +233,7 @@ jobs:
             artifacts/*.tar.gz
             artifacts/*.zip
             artifacts/*.deb
+            artifacts/*.AppImage
             artifacts/*.exe
 
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
@@ -270,6 +286,7 @@ jobs:
           unzip -tq imagebear-windows-x86_64.zip >/dev/null
           unzip -tq imagebear-macos-aarch64.zip >/dev/null
           dpkg-deb --info imagebear-linux-amd64.deb >/dev/null
+          test -s imagebear-linux-x86_64.AppImage
           test -s imagebear-windows-x86_64-setup.exe
 
       - name: Verify release page

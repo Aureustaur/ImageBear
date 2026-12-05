@@ -7,17 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-05
+
 ### Added
 
 - Wet blend brush: `BrushSettings::wet_mix` lets a stroke pick colour up from the canvas as it
   travels and carry it into the paint, reading the pre-stroke snapshot so the brush does not
   dry out on its own marks. A dry brush paints exactly as before, and a Wet Blend preset joins
   the Wet Media category.
+- Actions: record deterministic document edits (Image Size, canvas rotation and flips,
+  destructive adjustments, and destructive filters) into a plain JSON recipe, and replay a
+  recipe on a folder with the new headless `imagebear-cli batch` verb. Source files are never
+  modified; a failing file is reported and the batch continues.
+- Documented the 16-bit limit plainly: 16-bit PSD and RPSD documents round-trip with full
+  samples through save and reopen, while compositing, edits, and every flattened export are
+  8-bit per channel. There is no bit-depth mode switch yet.
+- The branding gate now rejects the 1.x legacy product name unless an allowlisted alias
+  covers the file and literal. The desktop entry's legacy MIME type is registered as a real
+  alias, and the stale tag example in `AGENTS.md` is fixed.
 - Documented the metadata policy: ICC profiles are preserved where supported, while XMP, EXIF, and IPTC metadata are not copied into exports.
 - Added release-page download, requirements, upgrade, verification, known-issues, metadata, license, privacy, and support sections.
 - Added a machine-readable release manifest, a CycloneDX SBOM, a published-release page contract, and a draft-first release flow.
 - Added the maintainer release checklist and pull-request release-readiness template.
 - Extended the branding gate to inspect packaged tar, zip, and Debian archives, with archive regression cases for all three formats.
+- Added a packaging icon contract that checks the source artwork, desktop entry, ICO frames, portable archives, Debian packages, AppImages, macOS bundles, and Windows archives, and added AppImage packages to the release workflow.
+- Added an AppStream screenshot and AppStream validation to CI and the release workflow.
+
+### Changed
+
+- Replaced the inherited app icon and README lockup with the new ImageBear icon and logo SVG artwork, the regenerated PNG sizes, and the Windows ICO frames.
+- Tightened the branding gate so legacy-name prose is accepted only inside documented marker blocks, while packaging aliases use exact-line allowances.
+- Wrapped the README logo in an accessible H1 so the document keeps a top-level heading.
+
+### Fixed
+
+- PNG imports now apply supported embedded ICC profiles to the pixels and convert them to the sRGB working space; unsupported profiles are kept for PSD and RPSD round-trips.
+- JPEG and TIFF imports now honor EXIF orientation before the document is built.
 
 ## [2.0.1] - 2026-12-05
 
@@ -27,6 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated the Linux desktop entry to drop the external PSD MIME association; PSD import and export remain available through File > Open.
 - Renamed internal theme identifiers and the editor parity test to neutral names. No editing behavior changed.
 
+<!-- legacy names:start -->
 ## [2.0.0] - 2026-12-05
 
 ### Changed
@@ -43,6 +69,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for CutBear until its next engine update.
 - The Debian package replaces `photobear`, and the Windows installer keeps the
   same application identity so 1.x installs upgrade in place.
+<!-- legacy names:end -->
 
 ### Removed
 

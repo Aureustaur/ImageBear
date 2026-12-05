@@ -14,6 +14,7 @@ pub mod history;
 pub mod icc;
 pub mod io;
 pub mod layer;
+pub mod recipe;
 pub mod selection;
 pub mod styles;
 pub mod text;
@@ -54,6 +55,10 @@ pub use io::{
     write_file_atomic, write_psd_bytes, write_rpsd_bytes,
 };
 pub use layer::{GroupLayer, Layer, LayerId, LayerKind, PaintTarget, RasterLayer};
+pub use recipe::{
+    MAX_RECIPE_BYTES, MAX_RECIPE_DIMENSION, MAX_RECIPE_STEPS, RECIPE_FORMAT, RECIPE_VERSION,
+    Recipe, RecipeStep, apply_recipe, fit_dimensions,
+};
 pub use selection::{
     LassoMode, LassoSettings, MagicWandSettings, MarqueeMode, MarqueeSettings, SelectionMask,
     SelectionOp, magnetic_snap_point,

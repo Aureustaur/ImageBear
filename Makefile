@@ -1,10 +1,11 @@
 # ImageBear quality gate. `make gate` is the check every change must pass.
-.PHONY: gate branding branding-test clippy test release install
+.PHONY: gate branding branding-test clippy test bench release install
 
 gate: branding branding-test clippy test
 
 branding:
 	bash .github/scripts/check-branding.sh
+	python3 .github/scripts/check-packaging-icons.py --source-only
 
 branding-test:
 	bash .github/scripts/test-check-branding.sh
@@ -14,6 +15,10 @@ clippy:
 
 test:
 	cargo test --offline
+
+# Stroke latency measurement. Reports numbers instead of passing, so it is not part of the gate.
+bench:
+	cargo test --release --offline -p imagebear-editor-core --test stroke_latency -- --ignored --nocapture
 
 release:
 	cargo build --offline --release

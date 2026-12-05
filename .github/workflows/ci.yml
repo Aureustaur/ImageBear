@@ -48,6 +48,17 @@ jobs:
       - name: Branding check
         run: bash .github/scripts/check-branding.sh
 
+      - name: Packaging icon check
+        run: python3 .github/scripts/check-packaging-icons.py --source-only
+
+      - name: AppStream validation
+        run: |
+          if ! command -v appstreamcli >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y appstream
+          fi
+          appstreamcli validate --no-net packaging/io.github.morganlowe.ImageBear.metainfo.xml
+
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 

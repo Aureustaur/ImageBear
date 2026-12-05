@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use editor_core::{
     AdjustmentOp, Anchor9, BevelDirection, BlendMode, CanvasDoc, ColorRgba8, ExportFormat,
-    ExportOptions, FilterOp, LayerId, LayerStyles, PaintTarget, ResampleFilter, StrokePosition,
-    TileGrid, apply_adjustment_commit, apply_adjustment_preview, apply_filter_commit,
-    apply_filter_preview, build_curve_lut, compute_layer_histogram, encode_export_bytes,
-    export_document_to_file,
+    ExportOptions, FilterOp, LayerId, LayerStyles, PaintTarget, RecipeStep, ResampleFilter,
+    StrokePosition, TileGrid, apply_adjustment_commit, apply_adjustment_preview,
+    apply_filter_commit, apply_filter_preview, build_curve_lut, compute_layer_histogram,
+    encode_export_bytes, export_document_to_file,
 };
 use egui::{Color32, Pos2, Sense, Stroke, pos2, vec2};
 
@@ -484,14 +484,17 @@ impl AdjustmentDialog {
     }
 }
 
+/// Shows the adjustment dialog and returns the step to record for an Actions recipe.
+///
+/// Only a destructive OK is recorded. Creating or editing a non-destructive adjustment
+/// layer is not, because a batch document has no matching layer ids to replay against.
 pub fn show_adjustment_modal(
     ctx: &egui::Context,
     doc: &mut CanvasDoc,
     dlg_slot: &mut Option<AdjustmentDialog>,
-) {
-    let Some(mut dlg) = dlg_slot.take() else {
-        return;
-    };
+) -> Option<RecipeStep> {
+    let mut dlg = dlg_slot.take()?;
+    let mut recorded = None;
     let mut open = true;
     let mut ok_clicked = false;
     let mut new_layer_clicked = false;
@@ -884,7 +887,9 @@ pub fn show_adjustment_modal(
                 base_tiles,
             } => {
                 restore_base_tiles(doc, *layer_id, base_tiles.clone());
-                apply_adjustment_commit(doc, *layer_id, &dlg.op);
+                if apply_adjustment_commit(doc, *layer_id, &dlg.op) {
+                    recorded = Some(RecipeStep::adjustment(dlg.op.clone()));
+                }
             }
             AdjustmentDialogMode::ExistingLayer { layer_id, original } => {
                 doc.commit_adjustment_op(*layer_id, original);
@@ -905,6 +910,7 @@ pub fn show_adjustment_modal(
     } else {
         *dlg_slot = Some(dlg);
     }
+    recorded
 }
 
 pub enum FilterDialogMode {
@@ -970,14 +976,17 @@ impl FilterDialog {
     }
 }
 
+/// Shows the filter dialog and returns the step to record for an Actions recipe.
+///
+/// Only a destructive OK is recorded. Creating or editing a non-destructive filter layer is
+/// not, because a batch document has no matching layer ids to replay against.
 pub fn show_filter_modal(
     ctx: &egui::Context,
     doc: &mut CanvasDoc,
     dlg_slot: &mut Option<FilterDialog>,
-) {
-    let Some(mut dlg) = dlg_slot.take() else {
-        return;
-    };
+) -> Option<RecipeStep> {
+    let mut dlg = dlg_slot.take()?;
+    let mut recorded = None;
     let mut open = true;
     let mut ok_clicked = false;
     let mut new_layer_clicked = false;
@@ -1258,7 +1267,9 @@ pub fn show_filter_modal(
                 base_tiles,
             } => {
                 restore_base_tiles(doc, *layer_id, base_tiles.clone());
-                apply_filter_commit(doc, *layer_id, dlg.op);
+                if apply_filter_commit(doc, *layer_id, dlg.op) {
+                    recorded = Some(RecipeStep::filter(dlg.op));
+                }
             }
             FilterDialogMode::ExistingLayer { layer_id, original } => {
                 doc.commit_filter_op(*layer_id, original);
@@ -1281,6 +1292,7 @@ pub fn show_filter_modal(
     } else {
         *dlg_slot = Some(dlg);
     }
+    recorded
 }
 
 pub struct ImageSizeDialog {
@@ -1303,14 +1315,13 @@ impl ImageSizeDialog {
     }
 }
 
+/// Shows the Image Size dialog and returns the resize step to record for an Actions recipe.
 pub fn show_image_size_modal(
     ctx: &egui::Context,
     doc: &mut CanvasDoc,
     dlg_slot: &mut Option<ImageSizeDialog>,
-) {
-    let Some(mut dlg) = dlg_slot.take() else {
-        return;
-    };
+) -> Option<RecipeStep> {
+    let mut dlg = dlg_slot.take()?;
     let mut open = true;
     let mut ok = false;
     let mut cancel = false;
@@ -1378,10 +1389,13 @@ pub fn show_image_size_modal(
         });
 
     if ok {
-        doc.resize_image(dlg.width, dlg.height, dlg.filter);
+        if doc.resize_image(dlg.width, dlg.height, dlg.filter) {
+            return Some(RecipeStep::resize_image(dlg.width, dlg.height, dlg.filter));
+        }
     } else if !cancel && open {
         *dlg_slot = Some(dlg);
     }
+    None
 }
 
 pub struct CanvasSizeDialog {

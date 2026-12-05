@@ -9,9 +9,9 @@ use std::time::{Duration, Instant};
 use editor_core::document::{LayerAlign, LayerDistribute};
 use editor_core::{
     AdjustmentOp, CanvasDoc, ColorRgba8, ExportFormat, FilterOp, HealingMode, ImageClipboard,
-    LayerStyles, PaintTarget, PasteMode, SelectionOp, ToolId, apply_adjustment_commit,
-    apply_filter_commit, decode_image_bytes_rgba, encode_png_rgba8, import_svg_layer_from_file,
-    load_image_file, load_psd_file, load_rpsd_file, open_svg_file,
+    LayerStyles, PaintTarget, PasteMode, Recipe, RecipeStep, SelectionOp, ToolId,
+    apply_adjustment_commit, apply_filter_commit, decode_image_bytes_rgba, encode_png_rgba8,
+    import_svg_layer_from_file, load_image_file, load_psd_file, load_rpsd_file, open_svg_file,
 };
 use egui::{Color32, CornerRadius, Key, Modifiers, Stroke};
 
@@ -452,6 +452,8 @@ pub struct ImageBearApp {
     clipboard_preview: Option<(u32, u32)>,
     clipboard_preview_at: Option<Instant>,
     last_filter: Option<FilterOp>,
+    /// Actions recording in progress; `None` when the recorder is idle.
+    action_recipe: Option<Recipe>,
     /// Files passed on the command line, opened on the first frame after any recovery prompt.
     pending_initial_files: Vec<PathBuf>,
     /// False on native Wayland, where winit cannot deliver file drops.
@@ -581,6 +583,7 @@ impl ImageBearApp {
             clipboard_preview: None,
             clipboard_preview_at: None,
             last_filter: None,
+            action_recipe: None,
             pending_initial_files: initial_files,
             file_drops_available,
             x11_available,
@@ -1628,6 +1631,42 @@ impl ImageBearApp {
         }
     }
 
+    /// Stops recording Actions and writes the recipe through a save dialog.
+    ///
+    /// A cancelled dialog or a failed write keeps the recording so the edits are not lost.
+    fn stop_action_recording(&mut self) {
+        let Some(recipe) = self.action_recipe.take() else {
+            return;
+        };
+        if recipe.is_empty() {
+            self.status_message = Some("No actions were recorded".to_string());
+            return;
+        }
+        let Some(path) = self
+            .file_dialog()
+            .set_file_name("actions.json")
+            .add_filter("ImageBear actions", &["json"])
+            .save_file()
+        else {
+            self.action_recipe = Some(recipe);
+            return;
+        };
+        match recipe.save(&path) {
+            Ok(()) => {
+                self.remember_folder(&path);
+                self.status_message = Some(format!(
+                    "Saved {} action(s) to {}",
+                    recipe.len(),
+                    path.display()
+                ));
+            }
+            Err(err) => {
+                self.action_recipe = Some(recipe);
+                self.status_message = Some(format!("Save actions failed: {err}"));
+            }
+        }
+    }
+
     fn open_image_dialog(&mut self) {
         let Some(path) = self
             .file_dialog()
@@ -2083,7 +2122,12 @@ impl ImageBearApp {
                 });
             } else if cmd && shift && i.key_pressed(Key::U) {
                 let aid = tab.doc.active_layer_id;
-                apply_adjustment_commit(&mut tab.doc, aid, &AdjustmentOp::Desaturate);
+                if apply_adjustment_commit(&mut tab.doc, aid, &AdjustmentOp::Desaturate) {
+                    record_action_step(
+                        &mut self.action_recipe,
+                        RecipeStep::adjustment(AdjustmentOp::Desaturate),
+                    );
+                }
             } else if cmd && i.key_pressed(Key::U) {
                 trigger_open_adj = Some(AdjustmentOp::HueSaturation {
                     hue_deg: 0.0,
@@ -2096,7 +2140,12 @@ impl ImageBearApp {
                 trigger_canvas_size = true;
             } else if cmd && i.key_pressed(Key::I) && !shift {
                 let aid = tab.doc.active_layer_id;
-                apply_adjustment_commit(&mut tab.doc, aid, &AdjustmentOp::Invert);
+                if apply_adjustment_commit(&mut tab.doc, aid, &AdjustmentOp::Invert) {
+                    record_action_step(
+                        &mut self.action_recipe,
+                        RecipeStep::adjustment(AdjustmentOp::Invert),
+                    );
+                }
             } else if cmd && shift && i.key_pressed(Key::I) {
                 tab.doc.invert_selection();
             } else if cmd && shift && i.key_pressed(Key::CloseBracket) {
@@ -3647,6 +3696,7 @@ impl eframe::App for ImageBearApp {
                         self.preferences.reopen_last_session(),
                         self.preferences.shortcuts(),
                         has_style_clipboard,
+                        self.action_recipe.as_ref().map(Recipe::len),
                     );
                 });
         }
@@ -3708,6 +3758,14 @@ impl eframe::App for ImageBearApp {
             MenuAction::ShowStrokeDialog => {
                 self.stroke_dialog = Some(SelectionStrokeDialog::open(&self.cur().doc));
             }
+            MenuAction::StartActionRecording => {
+                self.action_recipe = Some(Recipe::new());
+                self.status_message = Some(
+                    "Recording actions. Image Size, Rotate/Flip Canvas, a destructive Adjustment or a Filter are recorded; stop from File to save the recipe."
+                        .to_string(),
+                );
+            }
+            MenuAction::StopActionRecording => self.stop_action_recording(),
             MenuAction::ShowImageSize => {
                 self.image_size_dialog = Some(ImageSizeDialog::open(&self.cur().doc));
             }
@@ -3716,9 +3774,14 @@ impl eframe::App for ImageBearApp {
             }
             MenuAction::OpenAdjustment(op) => {
                 if matches!(op, AdjustmentOp::Invert | AdjustmentOp::Desaturate) {
-                    let cur = self.cur_mut();
-                    let aid = cur.doc.active_layer_id;
-                    apply_adjustment_commit(&mut cur.doc, aid, &op);
+                    let applied = {
+                        let cur = self.cur_mut();
+                        let aid = cur.doc.active_layer_id;
+                        apply_adjustment_commit(&mut cur.doc, aid, &op)
+                    };
+                    if applied {
+                        record_action_step(&mut self.action_recipe, RecipeStep::adjustment(op));
+                    }
                 } else {
                     self.adjustment_dialog = AdjustmentDialog::open(&mut self.cur_mut().doc, op);
                 }
@@ -3729,10 +3792,14 @@ impl eframe::App for ImageBearApp {
             }
             MenuAction::RepeatLastFilter => {
                 if let Some(op) = self.last_filter {
-                    let cur = self.cur_mut();
-                    let aid = cur.doc.active_layer_id;
-                    if apply_filter_commit(&mut cur.doc, aid, op) {
+                    let applied = {
+                        let cur = self.cur_mut();
+                        let aid = cur.doc.active_layer_id;
+                        apply_filter_commit(&mut cur.doc, aid, op)
+                    };
+                    if applied {
                         self.status_message = Some(format!("Applied {}", op.label()));
+                        record_action_step(&mut self.action_recipe, RecipeStep::filter(op));
                     } else {
                         self.status_message = Some("Filter needs a raster layer".to_string());
                     }
@@ -3824,19 +3891,44 @@ impl eframe::App for ImageBearApp {
                 self.load_selection_open = true;
             }
             MenuAction::RotateCanvas90CW => {
-                self.cur_mut().doc.rotate_canvas(1);
+                if self.cur_mut().doc.rotate_canvas(1) {
+                    record_action_step(
+                        &mut self.action_recipe,
+                        RecipeStep::RotateCanvas { quarter_turns: 1 },
+                    );
+                }
             }
             MenuAction::RotateCanvas90CCW => {
-                self.cur_mut().doc.rotate_canvas(-1);
+                if self.cur_mut().doc.rotate_canvas(-1) {
+                    record_action_step(
+                        &mut self.action_recipe,
+                        RecipeStep::RotateCanvas { quarter_turns: -1 },
+                    );
+                }
             }
             MenuAction::RotateCanvas180 => {
-                self.cur_mut().doc.rotate_canvas(2);
+                if self.cur_mut().doc.rotate_canvas(2) {
+                    record_action_step(
+                        &mut self.action_recipe,
+                        RecipeStep::RotateCanvas { quarter_turns: 2 },
+                    );
+                }
             }
             MenuAction::FlipCanvasH => {
-                self.cur_mut().doc.flip_canvas(true);
+                if self.cur_mut().doc.flip_canvas(true) {
+                    record_action_step(
+                        &mut self.action_recipe,
+                        RecipeStep::FlipCanvas { horizontal: true },
+                    );
+                }
             }
             MenuAction::FlipCanvasV => {
-                self.cur_mut().doc.flip_canvas(false);
+                if self.cur_mut().doc.flip_canvas(false) {
+                    record_action_step(
+                        &mut self.action_recipe,
+                        RecipeStep::FlipCanvas { horizontal: false },
+                    );
+                }
             }
             MenuAction::GroupLayers => {
                 let n = self.cur().doc.layers.len() + 1;
@@ -4317,9 +4409,14 @@ impl eframe::App for ImageBearApp {
 
         let cur = &mut self.tabs[self.active_tab];
         show_blending_options_modal(&ctx, &mut cur.doc, &mut self.blending_dialog);
-        show_adjustment_modal(&ctx, &mut cur.doc, &mut self.adjustment_dialog);
-        show_filter_modal(&ctx, &mut cur.doc, &mut self.filter_dialog);
-        show_image_size_modal(&ctx, &mut cur.doc, &mut self.image_size_dialog);
+        let mut recorded_step =
+            show_adjustment_modal(&ctx, &mut cur.doc, &mut self.adjustment_dialog);
+        if recorded_step.is_none() {
+            recorded_step = show_filter_modal(&ctx, &mut cur.doc, &mut self.filter_dialog);
+        }
+        if recorded_step.is_none() {
+            recorded_step = show_image_size_modal(&ctx, &mut cur.doc, &mut self.image_size_dialog);
+        }
         show_canvas_size_modal(&ctx, &mut cur.doc, &mut self.canvas_size_dialog);
         show_fill_modal(&ctx, &mut cur.doc, &mut self.fill_dialog);
         show_stroke_modal(&ctx, &mut cur.doc, &mut self.stroke_dialog);
@@ -4337,9 +4434,20 @@ impl eframe::App for ImageBearApp {
             &mut self.preferences,
         );
 
+        if let Some(step) = recorded_step {
+            record_action_step(&mut self.action_recipe, step);
+        }
+
         self.autosave_preferences(&ctx);
 
         self.paint_drop_hint(&ctx);
+    }
+}
+
+/// Appends one edit to an Actions recording, if one is active.
+fn record_action_step(recipe: &mut Option<Recipe>, step: RecipeStep) {
+    if let Some(recipe) = recipe.as_mut() {
+        recipe.push(step);
     }
 }
 

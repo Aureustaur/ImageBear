@@ -9,6 +9,7 @@ repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 
 expected_assets=(
   imagebear-linux-amd64.deb
+  imagebear-linux-x86_64.AppImage
   imagebear-linux-x86_64.tar.gz
   imagebear-macos-aarch64.zip
   imagebear-windows-x86_64-setup.exe

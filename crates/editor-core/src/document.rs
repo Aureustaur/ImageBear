@@ -5,7 +5,7 @@ use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 
-use image::{DynamicImage, ImageFormat, RgbaImage};
+use image::{DynamicImage, ImageDecoder, ImageFormat, RgbaImage};
 
 use crate::adjustments::AdjustmentOp;
 use crate::animation::{AnimationFrame, AnimationLoop, AnimationTimeline};
@@ -222,7 +222,10 @@ pub struct CanvasDoc {
     pub selection: SelectionMask,
     pub foreground: ColorRgba8,
     pub background: ColorRgba8,
-    /// Optional embedded ICC profile; pixels stay in the profile's encoding.
+    /// Optional embedded ICC profile for documents whose tiles are still in that profile's
+    /// encoding, such as PSD and RPSD imports. Imported raster files that can be transformed
+    /// are converted to sRGB on load and leave this empty, so an export never attaches a
+    /// profile to pixels it no longer describes.
     pub icc_profile: Option<Arc<IccProfile>>,
     pub solo_mask_layer: Option<LayerId>,
     pub guides: Vec<Guide>,
@@ -4751,6 +4754,10 @@ fn insert_layer_into_tree(
 }
 
 /// Opens a standard raster or animated image (PNG, JPEG, WebP, GIF, TIFF, BMP, TGA, ICO) into a `CanvasDoc`.
+///
+/// EXIF orientation reported by the format decoder is applied before the document is built.
+/// A PNG ICC profile that this build can transform is converted into the editor's sRGB working
+/// space and is not retained, because the converted tiles no longer use that profile's encoding.
 pub fn load_image_file(path: &Path) -> Result<CanvasDoc, String> {
     let name = path
         .file_name()
@@ -4777,14 +4784,39 @@ pub fn load_image_file(path: &Path) -> Result<CanvasDoc, String> {
         return CanvasDoc::from_animation_frames(name, w, h, frames, AnimationLoop::Forever);
     }
 
-    let img = image::load_from_memory(&bytes).map_err(|e| format!("failed to open image: {e}"))?;
-    let rgba = img.to_rgba8();
-    let (w, h) = rgba.dimensions();
-    let mut doc = CanvasDoc::from_rgba_image(name, w, h, rgba.as_raw())?;
+    let reader = image::ImageReader::new(Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|e| format!("failed to open image: {e}"))?;
+    let mut decoder = reader
+        .into_decoder()
+        .map_err(|e| format!("failed to open image: {e}"))?;
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img =
+        DynamicImage::from_decoder(decoder).map_err(|e| format!("failed to open image: {e}"))?;
+    img.apply_orientation(orientation);
+    let mut rgba = img.to_rgba8();
+
+    let mut retained_profile = None;
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n")
         && let Some(raw) = crate::icc::png_icc_profile(&bytes)
         && let Ok(profile) = IccProfile::from_bytes(&raw)
     {
+        if profile.can_transform_rgb() {
+            for pixel in rgba.pixels_mut() {
+                let converted = profile.to_srgb8(ColorRgba8::from_array(pixel.0));
+                pixel.0 = converted.to_array();
+            }
+        } else {
+            // Keep a profile this build cannot apply so PSD/RPSD round-trips still carry it.
+            retained_profile = Some(profile);
+        }
+    }
+
+    let (w, h) = rgba.dimensions();
+    let mut doc = CanvasDoc::from_rgba_image(name, w, h, rgba.as_raw())?;
+    if let Some(profile) = retained_profile {
         doc.set_icc_profile(Some(profile));
     }
     Ok(doc)
@@ -6984,5 +7016,97 @@ mod tests {
         assert_eq!(doc.layer_bounds(b).x, 45);
         assert_eq!(doc.layer_bounds(b).y, 37);
         assert_eq!(doc.history.entries().len(), history_before + 1);
+    }
+
+    #[test]
+    fn jpeg_exif_orientation_is_applied_on_load() {
+        use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
+        use std::fs;
+        use std::io::Cursor;
+
+        fn exif_tiff(orientation: u16) -> Vec<u8> {
+            let mut tiff = b"II".to_vec();
+            tiff.extend_from_slice(&42_u16.to_le_bytes());
+            tiff.extend_from_slice(&8_u32.to_le_bytes());
+            tiff.extend_from_slice(&1_u16.to_le_bytes());
+            tiff.extend_from_slice(&0x0112_u16.to_le_bytes());
+            tiff.extend_from_slice(&3_u16.to_le_bytes());
+            tiff.extend_from_slice(&1_u32.to_le_bytes());
+            tiff.extend_from_slice(&orientation.to_le_bytes());
+            tiff.extend_from_slice(&[0, 0]);
+            tiff.extend_from_slice(&0_u32.to_le_bytes());
+            tiff
+        }
+
+        let (w, h) = (32_u32, 16_u32);
+        let mut image = RgbaImage::new(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let color = if x < w / 2 {
+                    Rgba([240, 16, 16, 255])
+                } else {
+                    Rgba([16, 240, 16, 255])
+                };
+                image.put_pixel(x, y, color);
+            }
+        }
+        let mut jpeg = Vec::new();
+        DynamicImage::ImageRgba8(image)
+            .write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg)
+            .unwrap();
+
+        let mut payload = b"Exif\0\0".to_vec();
+        payload.extend(exif_tiff(6));
+        let mut with_exif = Vec::with_capacity(jpeg.len() + payload.len() + 8);
+        with_exif.extend_from_slice(&jpeg[..2]);
+        with_exif.extend_from_slice(&[0xFF, 0xE1]);
+        with_exif.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
+        with_exif.extend_from_slice(&payload);
+        with_exif.extend_from_slice(&jpeg[2..]);
+
+        let path = std::env::temp_dir().join(format!(
+            "imagebear-exif-orientation-{}.jpg",
+            std::process::id()
+        ));
+        fs::write(&path, &with_exif).unwrap();
+        let doc = load_image_file(&path).unwrap();
+        assert_eq!((doc.width, doc.height), (16, 32));
+        let flat = doc.export_flattened_rgba8();
+        let pixel = |x: u32, y: u32| {
+            let i = (y * doc.width + x) as usize * 4;
+            [flat[i], flat[i + 1], flat[i + 2], flat[i + 3]]
+        };
+        let top = pixel(8, 4);
+        let bottom = pixel(8, 28);
+        assert!(top[0] > top[1].saturating_add(40), "top pixel: {top:?}");
+        assert!(
+            bottom[1] > bottom[0].saturating_add(40),
+            "bottom pixel: {bottom:?}"
+        );
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn png_icc_profile_is_applied_to_imported_pixels() {
+        use std::fs;
+
+        let raw = crate::icc::tests::synthetic_profile_with_gamma("Linear import", 1.0);
+        let profile = IccProfile::from_bytes(&raw).unwrap();
+        let base = encode_png_rgba8(1, 1, &[128, 128, 128, 255]).unwrap();
+        let png = crate::icc::attach_png_icc(&base, &profile).unwrap();
+        let path =
+            std::env::temp_dir().join(format!("imagebear-icc-import-{}.png", std::process::id()));
+        fs::write(&path, &png).unwrap();
+
+        let doc = load_image_file(&path).unwrap();
+        assert!(doc.icc_profile().is_none());
+        let flat = doc.export_flattened_rgba8();
+        assert!(
+            flat[0] >= 170,
+            "linear 128 should become brighter sRGB, got {}",
+            flat[0]
+        );
+        assert_eq!(flat[3], 255);
+        let _ = fs::remove_file(path);
     }
 }

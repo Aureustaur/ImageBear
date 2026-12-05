@@ -1,0 +1,30 @@
+PackageIdentifier: ImageBear.ImageBear
+PackageVersion: @VERSION@
+InstallerLocale: en-US
+InstallerType: inno
+Scope: machine
+MinimumOSVersion: 10.0.0.0
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+ElevationRequirement: elevatesSelf
+ProductCode: '{6F0C4C7E-6F6B-4A8D-9E7A-6B0C1B0C7A11}_is1'
+ReleaseDate: '@DATE@'
+AppsAndFeaturesEntries:
+  - DisplayName: ImageBear
+    Publisher: Aureus K'Tharr
+    DisplayVersion: @VERSION@
+    ProductCode: '{6F0C4C7E-6F6B-4A8D-9E7A-6B0C1B0C7A11}_is1'
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/morganlowe/ImageBear/releases/download/v@VERSION@/imagebear-windows-x86_64-setup.exe
+    InstallerSha256: @SHA256@
+    InstallerSwitches:
+      Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+      SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART
+    InstallationMetadata:
+      DefaultInstallLocation: '%ProgramFiles%\ImageBear'
+ManifestType: installer
+ManifestVersion: 1.6.0

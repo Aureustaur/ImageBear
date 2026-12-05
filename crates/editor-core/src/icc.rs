@@ -706,15 +706,21 @@ pub(crate) mod tests {
 
     /// Builds a compact v2 RGB matrix/TRC profile with a gamma 2.2 curve.
     pub(crate) fn synthetic_profile(description: &str) -> Vec<u8> {
+        synthetic_profile_with_gamma(description, 2.2)
+    }
+
+    /// Builds the same synthetic matrix profile with an explicit tone-curve gamma, so
+    /// import tests can use a profile whose encoding is visibly different from sRGB.
+    pub(crate) fn synthetic_profile_with_gamma(description: &str, gamma: f32) -> Vec<u8> {
         let tags: [([u8; 4], Vec<u8>); 8] = [
             (*b"desc", desc_tag(description)),
             (*b"wtpt", xyz_tag([0.9642, 1.0, 0.8249])),
             (*b"rXYZ", xyz_tag([0.436_074_7, 0.222_504_5, 0.013_932_2])),
             (*b"gXYZ", xyz_tag([0.385_064_9, 0.716_878_6, 0.097_104_5])),
             (*b"bXYZ", xyz_tag([0.143_080_4, 0.060_616_9, 0.714_173_3])),
-            (*b"rTRC", curv_tag(2.2)),
-            (*b"gTRC", curv_tag(2.2)),
-            (*b"bTRC", curv_tag(2.2)),
+            (*b"rTRC", curv_tag(gamma)),
+            (*b"gTRC", curv_tag(gamma)),
+            (*b"bTRC", curv_tag(gamma)),
         ];
         let mut data = vec![0_u8; 128 + 4 + tags.len() * 12];
         let header_size = data.len() as u32;

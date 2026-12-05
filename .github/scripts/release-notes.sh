@@ -121,6 +121,7 @@ issues_url="${repo_url}/issues"
   printf '| Platform | Asset | Install |\n'
   printf '| :--- | :--- | :--- |\n'
   printf '| Linux x86_64 | [`imagebear-linux-amd64.deb`](%s/releases/download/%s/imagebear-linux-amd64.deb) | `sudo apt install ./imagebear-linux-amd64.deb` |\n' "$repo_url" "$tag"
+  printf '| Linux x86_64 | [`imagebear-linux-x86_64.AppImage`](%s/releases/download/%s/imagebear-linux-x86_64.AppImage) | `chmod +x imagebear-linux-x86_64.AppImage` then run it |\n' "$repo_url" "$tag"
   printf '| Linux x86_64 | [`imagebear-linux-x86_64.tar.gz`](%s/releases/download/%s/imagebear-linux-x86_64.tar.gz) | Extract, then run `./imagebear/imagebear` |\n' "$repo_url" "$tag"
   printf '| Windows x86_64 | [`imagebear-windows-x86_64-setup.exe`](%s/releases/download/%s/imagebear-windows-x86_64-setup.exe) | Run the installer |\n' "$repo_url" "$tag"
   printf '| Windows x86_64 | [`imagebear-windows-x86_64.zip`](%s/releases/download/%s/imagebear-windows-x86_64.zip) | Extract, then run `imagebear.exe` |\n' "$repo_url" "$tag"

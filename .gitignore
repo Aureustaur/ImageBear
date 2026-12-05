@@ -1,4 +1,6 @@
 /target
+/release
+__pycache__/
 /.freebuff
 /.cloud-attachments
 # Private reference material; not part of the project or public releases.

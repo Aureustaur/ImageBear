@@ -1,24 +1,33 @@
 //! Headless command-line frontend for ImageBear's `editor-core`.
 //!
 //! This binary never touches `editor-app`: it opens documents through the same core loaders the
-//! desktop shell uses, applies an optional resize, and exports through `export_document_to_file`.
+//! desktop shell uses, applies an optional resize or a recorded actions recipe, and exports
+//! through `export_document_to_file`.
 
+use std::collections::HashSet;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use editor_core::{
-    CanvasDoc, ColorRgba8, ExportFormat, ExportOptions, ResampleFilter, export_document_to_file,
-    load_image_file, load_psd_file, load_rpsd_file, open_svg_file,
+    CanvasDoc, ColorRgba8, ExportFormat, ExportOptions, Recipe, ResampleFilter, apply_recipe,
+    export_document_to_file, load_image_file, load_psd_file, load_rpsd_file, open_svg_file,
 };
 
 const USAGE: &str = "\
 Usage:
   imagebear-cli convert <input> <output> [--resize WxH] [--filter lanczos3|bicubic|bilinear|nearest] [--quality 1-100]
   imagebear-cli info <input>
+  imagebear-cli batch <input-dir> --recipe <file> --output <dir> [--format png|jpeg|webp|gif|tiff|bmp|tga|ico|svg|psd|rpsd] [--quality 1-100] [--recursive] [--dry-run]
   imagebear-cli --help
 
 Input formats:  PSD, RPSD, SVG, PNG, JPEG, WebP, GIF, TIFF, BMP, TGA, ICO
 Output formats: PNG, JPEG, WebP, GIF, TIFF, BMP, TGA, ICO, SVG, PSD, RPSD
 The output format is inferred from the output file extension.
+
+batch replays one actions recipe on every supported image in a folder, in sorted order.
+Source files are never modified; outputs are written under --output in the same relative
+layout. A file that fails is reported and the rest of the batch still runs; the exit status
+is 1 when any file failed.
 ";
 
 fn main() {
@@ -43,6 +52,7 @@ where
     match command.as_str() {
         "convert" => convert(rest),
         "info" => info(rest),
+        "batch" => batch(rest),
         other => Err(format!("unknown command '{other}'\n\n{USAGE}")),
     }
 }
@@ -84,6 +94,303 @@ fn info(args: &[String]) -> Result<(), String> {
         println!("  {}. {}{}", index + 1, layer.name, hidden);
     }
     Ok(())
+}
+
+struct BatchArgs {
+    input: PathBuf,
+    recipe: PathBuf,
+    output: PathBuf,
+    format: ExportFormat,
+    quality: u8,
+    recursive: bool,
+    dry_run: bool,
+}
+
+fn batch(args: &[String]) -> Result<(), String> {
+    let args = parse_batch(args)?;
+    let recipe = Recipe::load(&args.recipe)?;
+    if !args.input.is_dir() {
+        return Err(format!(
+            "batch input '{}' is not a directory",
+            args.input.display()
+        ));
+    }
+    let files = collect_inputs(&args.input, args.recursive, &args.output)?;
+    if files.is_empty() {
+        return Err(format!(
+            "no supported images found in '{}'",
+            args.input.display()
+        ));
+    }
+    if !args.dry_run {
+        fs::create_dir_all(&args.output).map_err(|error| {
+            format!(
+                "could not create output directory '{}': {error}",
+                args.output.display()
+            )
+        })?;
+    }
+
+    let mut used = HashSet::new();
+    let mut failures = Vec::new();
+    let mut written = 0_usize;
+    for input in &files {
+        let output = batch_output_path(&args.input, input, &args.output, args.format, &mut used);
+        if args.dry_run {
+            println!(
+                "{} -> {} ({} actions)",
+                input.display(),
+                output.display(),
+                recipe.len()
+            );
+            continue;
+        }
+        match render_with_recipe(input, &recipe, &output, args.format, args.quality) {
+            Ok((width, height)) => {
+                written += 1;
+                println!(
+                    "{} -> {} ({} x {} px)",
+                    input.display(),
+                    output.display(),
+                    width,
+                    height
+                );
+            }
+            Err(error) => failures.push(format!("{}: {error}", input.display())),
+        }
+    }
+
+    if args.dry_run {
+        println!(
+            "Dry run: {} file(s), {} action(s) per file, nothing written",
+            files.len(),
+            recipe.len()
+        );
+        return Ok(());
+    }
+    if !failures.is_empty() {
+        for failure in &failures {
+            eprintln!("imagebear-cli: {failure}");
+        }
+        return Err(format!(
+            "{} of {} file(s) failed",
+            failures.len(),
+            files.len()
+        ));
+    }
+    println!(
+        "Applied {} action(s) to {} file(s) in {}",
+        recipe.len(),
+        written,
+        args.output.display()
+    );
+    Ok(())
+}
+
+fn parse_batch(args: &[String]) -> Result<BatchArgs, String> {
+    let mut positionals: Vec<&str> = Vec::new();
+    let mut recipe = None;
+    let mut output = None;
+    let mut format = ExportFormat::Png;
+    let mut quality = 90_u8;
+    let mut recursive = false;
+    let mut dry_run = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        let arg = args[index].as_str();
+        match arg {
+            "--recipe" => {
+                recipe = Some(PathBuf::from(option_value(args, index, "--recipe")?));
+                index += 2;
+            }
+            "--output" => {
+                output = Some(PathBuf::from(option_value(args, index, "--output")?));
+                index += 2;
+            }
+            "--format" => {
+                format = parse_format(option_value(args, index, "--format")?)?;
+                index += 2;
+            }
+            "--quality" => {
+                quality = parse_quality(option_value(args, index, "--quality")?)?;
+                index += 2;
+            }
+            "--recursive" => {
+                recursive = true;
+                index += 1;
+            }
+            "--dry-run" => {
+                dry_run = true;
+                index += 1;
+            }
+            _ if arg.starts_with('-') => {
+                return Err(format!("unknown option '{arg}'\n\n{USAGE}"));
+            }
+            _ => {
+                positionals.push(arg);
+                index += 1;
+            }
+        }
+    }
+
+    let [input] = positionals.as_slice() else {
+        return Err(format!(
+            "batch expects exactly one input directory\n\n{USAGE}"
+        ));
+    };
+    let recipe = recipe.ok_or_else(|| format!("batch needs --recipe <file>\n\n{USAGE}"))?;
+    let output = output.ok_or_else(|| format!("batch needs --output <dir>\n\n{USAGE}"))?;
+    Ok(BatchArgs {
+        input: PathBuf::from(input),
+        recipe,
+        output,
+        format,
+        quality,
+        recursive,
+        dry_run,
+    })
+}
+
+fn option_value<'a>(args: &'a [String], index: usize, name: &str) -> Result<&'a str, String> {
+    args.get(index + 1)
+        .map(String::as_str)
+        .ok_or_else(|| format!("{name} needs a value"))
+}
+
+/// Renders one batch input through the recipe and writes it under `output`.
+fn render_with_recipe(
+    input: &Path,
+    recipe: &Recipe,
+    output: &Path,
+    format: ExportFormat,
+    quality: u8,
+) -> Result<(u32, u32), String> {
+    let mut doc = load_document(input)?;
+    apply_recipe(&mut doc, recipe)?;
+    if let Some(parent) = output.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("could not create '{}': {error}", parent.display()))?;
+    }
+    let opts = ExportOptions {
+        format,
+        jpeg_quality: quality,
+        jpeg_matte: ColorRgba8::WHITE,
+    };
+    export_document_to_file(&doc, output, opts)?;
+    Ok((doc.width, doc.height))
+}
+
+/// Lists every supported image below `root`, sorted by path, skipping the output directory.
+///
+/// The output directory is skipped so running the same batch twice over a folder that contains
+/// it cannot feed its own exports back into the next run.
+fn collect_inputs(root: &Path, recursive: bool, output: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        let entries = fs::read_dir(&directory)
+            .map_err(|error| format!("could not read '{}': {error}", directory.display()))?;
+        for entry in entries {
+            let entry = entry
+                .map_err(|error| format!("could not read '{}': {error}", directory.display()))?;
+            let path = entry.path();
+            let file_type = entry
+                .file_type()
+                .map_err(|error| format!("could not inspect '{}': {error}", path.display()))?;
+            if under(&path, output) {
+                continue;
+            }
+            if file_type.is_dir() {
+                if recursive {
+                    pending.push(path);
+                }
+            } else if supported_input_extension(&path).is_some() {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn batch_output_path(
+    root: &Path,
+    input: &Path,
+    output_root: &Path,
+    format: ExportFormat,
+    used: &mut HashSet<PathBuf>,
+) -> PathBuf {
+    let relative = input.strip_prefix(root).unwrap_or(input);
+    let stem = relative
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image".to_string());
+    let mut directory = output_root.to_path_buf();
+    if let Some(parent) = relative.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        directory = directory.join(parent);
+    }
+    let extension = format.extension();
+    let mut target = directory.join(format!("{stem}.{extension}"));
+    let mut suffix = 2_u32;
+    while used.contains(&target) {
+        target = directory.join(format!("{stem}-{suffix}.{extension}"));
+        suffix += 1;
+    }
+    used.insert(target.clone());
+    target
+}
+
+fn under(path: &Path, root: &Path) -> bool {
+    if path.starts_with(root) {
+        return true;
+    }
+    match (path.canonicalize(), root.canonicalize()) {
+        (Ok(path), Ok(root)) => path.starts_with(root),
+        _ => false,
+    }
+}
+
+fn supported_input_extension(path: &Path) -> Option<String> {
+    let extension = extension(path)?;
+    matches!(
+        extension.as_str(),
+        "psd"
+            | "rpsd"
+            | "svg"
+            | "png"
+            | "jpg"
+            | "jpeg"
+            | "webp"
+            | "gif"
+            | "tif"
+            | "tiff"
+            | "bmp"
+            | "tga"
+            | "ico"
+    )
+    .then_some(extension)
+}
+
+fn parse_format(text: &str) -> Result<ExportFormat, String> {
+    match text.to_ascii_lowercase().as_str() {
+        "png" => Ok(ExportFormat::Png),
+        "jpg" | "jpeg" => Ok(ExportFormat::Jpeg),
+        "webp" => Ok(ExportFormat::WebP),
+        "gif" => Ok(ExportFormat::Gif),
+        "tif" | "tiff" => Ok(ExportFormat::Tiff),
+        "bmp" => Ok(ExportFormat::Bmp),
+        "tga" => Ok(ExportFormat::Tga),
+        "ico" => Ok(ExportFormat::Ico),
+        "svg" => Ok(ExportFormat::Svg),
+        "psd" => Ok(ExportFormat::Psd),
+        "rpsd" => Ok(ExportFormat::Rpsd),
+        _ => Err(format!(
+            "unknown --format '{text}'; expected png, jpeg, webp, gif, tiff, bmp, tga, ico, svg, psd, or rpsd"
+        )),
+    }
 }
 
 struct ConvertArgs {

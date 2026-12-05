@@ -7,14 +7,15 @@ pixels and, where the format supports it, the document ICC color profile.
 
 | Metadata | Import | Export |
 | :--- | :--- | :--- |
-| ICC color profile | Parsed and used for color conversion | Preserved for PNG, PSD, and RPSD outputs |
+| ICC color profile | Parsed; supported PNG profiles are converted to sRGB on import, while PSD and RPSD profiles are preserved | Preserved for PNG, PSD, and RPSD outputs |
 | XMP | Not used by the editor | Not copied |
-| EXIF | Not used by the editor | Not copied |
+| EXIF | Orientation is applied on JPEG and TIFF import; other fields are not used | Not copied |
 | IPTC | Not used by the editor | Not copied |
 
 The native RPSD project keeps ImageBear's document model, including the ICC
 profile. It is the right format when a project must be reopened without losing
-editor state.
+editor state. A PNG whose profile can be applied is converted to sRGB on import,
+so the original profile is not reattached to the converted pixels.
 
 If an exported file must retain copyright, keywords, camera data, or other
 XMP/EXIF/IPTC fields, preserve those fields with a metadata-aware tool after

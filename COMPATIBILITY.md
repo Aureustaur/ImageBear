@@ -17,7 +17,9 @@ silently change document behavior.
 
 ## Release matrix
 
+<!-- legacy names:start -->
 Releases through 1.2.2 were published as PhotoBear.
+<!-- legacy names:end -->
 
 | CutBear | `editor-core` | ImageBear | Notes |
 | :--- | :--- | :--- | :--- |
@@ -25,9 +27,11 @@ Releases through 1.2.2 were published as PhotoBear.
 | 0.1.2 | `editor-core-v1.2.2` | 1.2.2 | First published split release; shared fixture suite |
 | - | `editor-core-v2.0.0` | 2.0.0 | ImageBear rebrand; CutBear remains on 1.2.2 until its next update |
 
+<!-- legacy names:start -->
 `editor-core-v1.2.1` was published as an engine contract, but no PhotoBear 1.2.1
 or CutBear 0.1.1 desktop archive was published. Versions 1.2.2 and 0.1.2
 supersede them with identical engine code.
+<!-- legacy names:end -->
 
 ## Fixtures
 
