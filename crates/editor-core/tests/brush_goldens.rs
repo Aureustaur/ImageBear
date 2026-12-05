@@ -27,8 +27,19 @@ const INK: ColorRgba8 = ColorRgba8::from_rgba(28, 30, 46, 255);
 /// Largest per-channel difference a golden tolerates, so another machine's rounding does not fail
 /// the gate while a real change to a stroke still does.
 const TOLERANCE: u8 = 2;
-/// Page width in brush diameters for the scaled set, so the stroke is always this many brush widths
-/// long: the ratio at which size, spacing, tufting and taper are judged as they read on a page.
+/// Page width in brush diameters for the scaled set.
+///
+/// This is a judging ratio, not a document ratio. What a golden has to show is whatever is measured
+/// in brush diameters: a hair's width in pixels, the two-diameter tail stamped past the lift, the
+/// length of a strand. Any ratio makes those the same relative size for every brush; the number
+/// only decides how much page each image spends. Ten diameters is the smallest page the bend and
+/// that tail both fit in, so it is what the set pays for.
+///
+/// A realistic canvas ratio is thirty to forty diameters, a 40 px brush on a 1600 px page, and it
+/// would cost nine to sixteen times the pixels for a page the brush has already been judged on:
+/// more stroke, not more information about the brush. It would also fight the cap below, turning
+/// every wide preset into a page at the limit. Painting at document scale is worth its own set
+/// if it is ever wanted; this one answers "does the brush still look like this?".
 const PAGE_DIAMETERS_ACROSS: f32 = 10.0;
 /// Widest page the scaled set paints on, so a preset with an enormous diameter cannot add a
 /// multi-megabyte golden.
@@ -103,6 +114,9 @@ fn render(settings: BrushSettings) -> Painting {
 }
 
 /// The page the scaled set paints a brush on: ten diameters wide, three quarters as tall.
+///
+/// Ten is a judging ratio rather than a document one; [`PAGE_DIAMETERS_ACROSS`] explains why it is
+/// not thirty.
 ///
 /// The page is capped at [`MAX_PAGE_W`] square-ish, so the fixed brush-to-page ratio holds exactly
 /// for every brush up to a diameter of `MAX_PAGE_W / PAGE_DIAMETERS_ACROSS` (102 px today). Past that
