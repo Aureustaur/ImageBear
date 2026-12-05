@@ -59,21 +59,13 @@ const DOCUMENT_H: u32 = 1200;
 /// One rendered golden: the page it was painted on and its RGBA pixels.
 type Painting = (u32, u32, Vec<u8>);
 
-fn golden_dir() -> PathBuf {
+/// The folder a set's goldens live in, named relative to the goldens directory: `brushes`,
+/// `brushes/scaled` or `brushes/document`.
+fn goldens_dir(set: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
         .join("goldens")
-        .join("brushes")
-}
-
-/// The set that judges each brush at a fixed brush-to-page ratio.
-fn scaled_golden_dir() -> PathBuf {
-    golden_dir().join("scaled")
-}
-
-/// The set that paints each brush at its shipped diameter on one document-sized page.
-fn document_golden_dir() -> PathBuf {
-    golden_dir().join("document")
+        .join(set)
 }
 
 /// The `.png` names in a golden folder, whatever order the filesystem lists them.
@@ -143,21 +135,17 @@ fn scaled_page(settings: BrushSettings) -> (u32, u32) {
     (width.round() as u32, height.round() as u32)
 }
 
-/// The bend the ratio and document sets share, laid out as fractions of whatever page it gets, so
-/// the two sets differ only in page size and never in where the stroke goes.
-fn bend(w: f32, h: f32) -> [(f32, f32); 4] {
-    [
-        (w * 0.08, h * 0.69),
-        (w * 0.31, h * 0.25),
-        (w * 0.55, h * 0.69),
-        (w * 0.92, h * 0.42),
-    ]
-}
-
-/// Paints the shared bend on a page of the given size.
+/// Paints the bend the ratio and document sets share, as fractions of whatever page it gets, so the
+/// two sets differ only in page size and never in where the stroke goes.
 fn paint_bend(w: u32, h: u32, settings: BrushSettings) -> Painting {
     let mut doc = CanvasDoc::new_blank("Golden", w, h, Some(ColorRgba8::WHITE));
-    let points = bend(w as f32, h as f32);
+    let (fw, fh) = (w as f32, h as f32);
+    let points = [
+        (fw * 0.08, fh * 0.69),
+        (fw * 0.31, fh * 0.25),
+        (fw * 0.55, fh * 0.69),
+        (fw * 0.92, fh * 0.42),
+    ];
     if let Some(mut session) =
         StrokeSession::begin(&mut doc, points[0], StrokeMode::Brush(INK), settings)
     {
@@ -201,9 +189,10 @@ fn difference(expected: &[u8], actual: &[u8]) -> (usize, u8) {
     (mismatched, worst)
 }
 
-/// Compares every house brush against its golden in `dir`, painting it with `paint` and checking
+/// Compares every house brush against its golden in `set`, painting it with `paint` and checking
 /// the stored image is the page that painter reports.
-fn check(dir: PathBuf, paint: fn(BrushSettings) -> Painting) {
+fn check(set: &str, paint: fn(BrushSettings) -> Painting) {
+    let dir = goldens_dir(set);
     let update = std::env::var_os("UPDATE_GOLDENS").is_some();
     if update {
         fs::create_dir_all(&dir).expect("golden folder should be creatable");
@@ -260,9 +249,12 @@ fn check(dir: PathBuf, paint: fn(BrushSettings) -> Painting) {
     );
 }
 
+/// The sets, as the tests name them: the fixed page, the ten-diameter page and the document page.
+const SETS: [&str; 3] = ["brushes", "brushes/scaled", "brushes/document"];
+
 #[test]
 fn every_builtin_brush_matches_its_golden() {
-    check(golden_dir(), render);
+    check("brushes", render);
 }
 
 #[test]
@@ -280,12 +272,12 @@ fn the_scaled_page_is_capped() {
 
 #[test]
 fn every_builtin_brush_matches_its_scaled_golden() {
-    check(scaled_golden_dir(), render_scaled);
+    check("brushes/scaled", render_scaled);
 }
 
 #[test]
 fn every_builtin_brush_matches_its_document_golden() {
-    check(document_golden_dir(), render_document);
+    check("brushes/document", render_document);
 }
 
 /// The scaled page only holds its ten-diameter ratio below the cap, so a preset wider than that
@@ -317,7 +309,8 @@ fn the_golden_folder_matches_the_brush_names() {
         .collect();
     expected.sort();
 
-    for dir in [golden_dir(), scaled_golden_dir(), document_golden_dir()] {
+    for set in SETS {
+        let dir = goldens_dir(set);
         let mut found = golden_names(&dir);
         found.sort();
         assert_eq!(
