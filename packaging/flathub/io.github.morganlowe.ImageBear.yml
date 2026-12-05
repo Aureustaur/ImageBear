@@ -1,6 +1,6 @@
-# Flathub staging manifest. When submitting, copy this file, the app metainfo,
-# cargo-config.toml, and cargo-sources.json to the root of the Flathub pull
-# request, and change the metainfo path below to its bare file name.
+# Flathub staging manifest. When submitting, copy this file and
+# cargo-sources.json to the root of the Flathub pull request. The release
+# archive already contains the app metainfo and cargo configuration.
 id: io.github.morganlowe.ImageBear
 runtime: org.freedesktop.Sdk
 runtime-version: '26.08'
@@ -23,25 +23,18 @@ modules:
       env:
         CARGO_HOME: /run/build/imagebear
     build-commands:
-      - install -Dm644 cargo-config.toml "$CARGO_HOME/config.toml"
+      - install -Dm644 packaging/flathub/cargo-config.toml "$CARGO_HOME/config.toml"
       - cargo build --release --locked --offline
       - install -Dm755 target/release/imagebear /app/bin/imagebear
       - install -Dm644 packaging/imagebear.desktop /app/share/applications/imagebear.desktop
       - sed -i "s/^Icon=imagebear$/Icon=io.github.morganlowe.ImageBear/" /app/share/applications/imagebear.desktop
-      - install -Dm644 io.github.morganlowe.ImageBear.metainfo.xml /app/share/metainfo/io.github.morganlowe.ImageBear.metainfo.xml
+      - install -Dm644 packaging/io.github.morganlowe.ImageBear.metainfo.xml /app/share/metainfo/io.github.morganlowe.ImageBear.metainfo.xml
       - install -Dm644 assets/imagebear-icon.svg /app/share/icons/hicolor/scalable/apps/imagebear.svg
       - install -Dm644 assets/imagebear-icon.png /app/share/icons/hicolor/256x256/apps/imagebear.png
     license-files:
       - LICENSE
     sources:
-      # The 2.0.1 source archive predates this manifest and the app metainfo,
-      # so both are carried as local sources. Once a release archive contains
-      # them, drop the two file sources below.
       - type: archive
-        url: https://github.com/morganlowe/ImageBear/archive/refs/tags/v2.0.1.tar.gz
-        sha256: df1b8e78d1fac5233fca688c90920d96d860ea00d62d062221372f34a4585e1c
-      - type: file
-        path: ../io.github.morganlowe.ImageBear.metainfo.xml
-      - type: file
-        path: cargo-config.toml
+        url: https://github.com/morganlowe/ImageBear/archive/refs/tags/v2.0.4.tar.gz
+        sha256: c6d359de383439ae6b7d29bd3c70f49d1d0e9956c112c1648161df38488813c0
       - cargo-sources.json
