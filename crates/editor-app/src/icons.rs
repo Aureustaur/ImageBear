@@ -129,6 +129,31 @@ pub fn draw_brush_preview(
             painter.circle_filled(center, rad, inner);
             painter.circle_stroke(center, rad * 0.88, Stroke::new(1.5, color));
         }
+        BrushTipShape::Bristle => {
+            let fill = Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 200);
+            for strand in 0..5 {
+                let offset = (strand as f32 - 2.0) / 2.6;
+                let y = center.y + offset * rad;
+                painter.line_segment(
+                    [
+                        pos2(center.x - rad * 0.86, y - rad * 0.14),
+                        pos2(center.x + rad * 0.86, y + rad * 0.14),
+                    ],
+                    Stroke::new((rad * 0.14).max(1.0), fill),
+                );
+            }
+        }
+        BrushTipShape::Halftone => {
+            for row in 0..3 {
+                for col in 0..3 {
+                    let x = center.x + (col as f32 - 1.0) * rad * 0.55;
+                    let y = center.y + (row as f32 - 1.0) * rad * 0.55;
+                    if (pos2(x, y) - center).length() <= rad {
+                        painter.circle_filled(pos2(x, y), (rad * 0.18).max(1.0), color);
+                    }
+                }
+            }
+        }
         BrushTipShape::Round => {
             for ring in (0..rings).rev() {
                 let frac = (ring + 1) as f32 / rings as f32;

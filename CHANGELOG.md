@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Bristle tip settings: `BrushSettings::curl`, `hair_count` and `strand_length` replace the fixed
+  fur values, with defaults that paint exactly what the presets painted before.
+- `BrushSettings::taper` scales the Bristle tip's fade in and out (0 is a square start and stop);
+  the fur presets use it to sharpen Fine Fur and draw Long Fur out.
+
 ## [2.0.4] - 2026-12-05
 
 ### Fixed

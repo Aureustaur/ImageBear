@@ -22,16 +22,20 @@ pub enum BrushTipShape {
     Charcoal,
     Spatter,
     WetEdge,
+    Bristle,
+    Halftone,
 }
 
 impl BrushTipShape {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Round,
         Self::Square,
         Self::Chalk,
         Self::Charcoal,
         Self::Spatter,
         Self::WetEdge,
+        Self::Bristle,
+        Self::Halftone,
     ];
 
     pub const fn label(self) -> &'static str {
@@ -42,8 +46,26 @@ impl BrushTipShape {
             Self::Charcoal => "Charcoal",
             Self::Spatter => "Spatter",
             Self::WetEdge => "Wet Edge",
+            Self::Bristle => "Bristle",
+            Self::Halftone => "Halftone",
         }
     }
+}
+
+fn default_curl() -> f32 {
+    1.0
+}
+
+fn default_hair_count() -> u32 {
+    7
+}
+
+fn default_strand_length() -> f32 {
+    1.0
+}
+
+fn default_taper() -> f32 {
+    1.0
 }
 
 /// Parameters controlling the Brush tool.
@@ -68,6 +90,19 @@ pub struct BrushSettings {
     pub scatter: f32,
     /// Surface grain modulation for Chalk/Charcoal/Spatter (`0.0..=1.0`).
     pub texture_strength: f32,
+    /// How far the hairs of a Bristle tip bow as the stroke travels (`0.0` = dead straight).
+    #[serde(default = "default_curl")]
+    pub curl: f32,
+    /// How many hairs a Bristle tip splits into across its width.
+    #[serde(default = "default_hair_count")]
+    pub hair_count: u32,
+    /// Multiplier on how far each hair runs before it breaks.
+    #[serde(default = "default_strand_length")]
+    pub strand_length: f32,
+    /// Multiplier on how long the Bristle tip takes to reach full width at the start of a stroke,
+    /// and to fade out past its end. `1.0` is the stock fade, `0.0` starts and stops square.
+    #[serde(default = "default_taper")]
+    pub taper: f32,
     /// Cursor position exponential smoothing (`0.0..=1.0`).
     pub smoothing: f32,
     /// Active painting blend mode (`Normal`, `Multiply`, `Screen`, etc.).
@@ -93,6 +128,10 @@ impl BrushSettings {
         smoothing: 0.0,
         blend_mode: BlendMode::Normal,
         wet_mix: 0.0,
+        curl: 1.0,
+        hair_count: 7,
+        strand_length: 1.0,
+        taper: 1.0,
     };
 
     /// The values the stroke engine can safely use, whatever the caller supplied: the options bar,
@@ -114,6 +153,10 @@ impl BrushSettings {
             texture_strength: clamp_finite(self.texture_strength, 0.0, 1.0, 0.0),
             smoothing: clamp_finite(self.smoothing, 0.0, 0.92, 0.0),
             wet_mix: clamp_finite(self.wet_mix, 0.0, 1.0, 0.0),
+            curl: clamp_finite(self.curl, 0.0, 1.0, 1.0),
+            hair_count: self.hair_count.clamp(1, 64),
+            strand_length: clamp_finite(self.strand_length, 0.1, 4.0, 1.0),
+            taper: clamp_finite(self.taper, 0.0, 3.0, 1.0),
             ..self
         }
     }
@@ -282,6 +325,126 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
             hardness: 1.0,
             tip_shape: BrushTipShape::Square,
             spacing: 0.05,
+            ..BrushSettings::DEFAULT_INIT
+        },
+    },
+    BrushPreset {
+        name: "Fine Fur",
+        category: "Fur & Scales",
+        settings: BrushSettings {
+            diameter: 13.0,
+            hardness: 0.85,
+            opacity: 0.95,
+            flow: 0.95,
+            spacing: 0.03,
+            tip_shape: BrushTipShape::Bristle,
+            roundness: 0.85,
+            scatter: 0.05,
+            texture_strength: 0.15,
+            curl: 0.50,
+            hair_count: 7,
+            strand_length: 1.10,
+            taper: 0.60,
+            smoothing: 0.15,
+            ..BrushSettings::DEFAULT_INIT
+        },
+    },
+    BrushPreset {
+        name: "Long Fur",
+        category: "Fur & Scales",
+        settings: BrushSettings {
+            diameter: 40.0,
+            hardness: 0.40,
+            opacity: 0.85,
+            flow: 0.60,
+            spacing: 0.03,
+            tip_shape: BrushTipShape::Bristle,
+            roundness: 0.60,
+            scatter: 0.30,
+            texture_strength: 0.40,
+            curl: 1.0,
+            hair_count: 7,
+            strand_length: 1.35,
+            taper: 0.85,
+            smoothing: 0.55,
+            ..BrushSettings::DEFAULT_INIT
+        },
+    },
+    BrushPreset {
+        name: "Fluff",
+        category: "Fur & Scales",
+        settings: BrushSettings {
+            diameter: 34.0,
+            hardness: 0.35,
+            opacity: 0.90,
+            flow: 0.60,
+            spacing: 0.06,
+            tip_shape: BrushTipShape::Bristle,
+            roundness: 0.90,
+            scatter: 0.50,
+            texture_strength: 0.35,
+            curl: 1.0,
+            hair_count: 9,
+            strand_length: 1.20,
+            smoothing: 0.30,
+            ..BrushSettings::DEFAULT_INIT
+        },
+    },
+    BrushPreset {
+        name: "Inking Pen",
+        category: "Manga",
+        settings: BrushSettings {
+            diameter: 6.0,
+            hardness: 1.0,
+            spacing: 0.02,
+            smoothing: 0.25,
+            blend_mode: BlendMode::Multiply,
+            ..BrushSettings::DEFAULT_INIT
+        },
+    },
+    BrushPreset {
+        name: "Screentone",
+        category: "Manga",
+        settings: BrushSettings {
+            diameter: 30.0,
+            hardness: 0.50,
+            opacity: 0.85,
+            flow: 0.90,
+            spacing: 0.35,
+            tip_shape: BrushTipShape::Halftone,
+            smoothing: 0.20,
+            blend_mode: BlendMode::Multiply,
+            ..BrushSettings::DEFAULT_INIT
+        },
+    },
+    BrushPreset {
+        name: "Speed Lines",
+        category: "Manga",
+        settings: BrushSettings {
+            diameter: 10.0,
+            hardness: 1.0,
+            spacing: 0.01,
+            tip_shape: BrushTipShape::Square,
+            roundness: 0.35,
+            smoothing: 0.60,
+            blend_mode: BlendMode::Multiply,
+            ..BrushSettings::DEFAULT_INIT
+        },
+    },
+    BrushPreset {
+        name: "Cross Hatch",
+        category: "Manga",
+        settings: BrushSettings {
+            diameter: 8.0,
+            hardness: 0.95,
+            opacity: 0.90,
+            flow: 0.85,
+            spacing: 0.03,
+            tip_shape: BrushTipShape::Bristle,
+            roundness: 0.40,
+            angle_deg: 40.0,
+            texture_strength: 0.30,
+            blend_mode: BlendMode::Multiply,
             ..BrushSettings::DEFAULT_INIT
         },
     },
@@ -634,6 +797,10 @@ pub struct StrokeSession {
     angle_deg: f32,
     scatter: f32,
     texture_strength: f32,
+    curl: f32,
+    hair_count: u32,
+    strand_length: f32,
+    taper: f32,
     smoothing: f32,
     blend_mode: BlendMode,
     wet_mix: f32,
@@ -643,6 +810,14 @@ pub struct StrokeSession {
     background_target: ColorRgba8,
     dab_index: u32,
     last_pos: (f32, f32),
+    /// Unit direction of the stroke's last segment, so a bristle's hairs can run along it.
+    travel_dir: (f32, f32),
+    /// Distance painted so far, so a bristle can taper out of its first dab.
+    stroke_length: f32,
+    /// Dab size multiplier, below `1.0` only while a bristle stroke tapers off at its end.
+    radius_scale: f32,
+    /// Alpha multiplier for that same run of shrinking dabs.
+    tail_fade: f32,
     distance_remainder: f32,
     before_tiles: HashMap<TileCoord, Option<Arc<Tile>>>,
     before_mask_tiles: HashMap<TileCoord, Option<Arc<MaskTile>>>,
@@ -729,6 +904,10 @@ impl StrokeSession {
             angle_deg: settings.angle_deg,
             scatter: settings.scatter,
             texture_strength: settings.texture_strength,
+            curl: settings.curl,
+            hair_count: settings.hair_count,
+            strand_length: settings.strand_length,
+            taper: settings.taper,
             smoothing: settings.smoothing,
             blend_mode: settings.blend_mode,
             wet_mix: settings.wet_mix,
@@ -738,6 +917,10 @@ impl StrokeSession {
             background_target,
             dab_index: 0,
             last_pos: pos,
+            travel_dir: (0.0, 0.0),
+            stroke_length: 0.0,
+            radius_scale: 1.0,
+            tail_fade: 1.0,
             distance_remainder: 0.0,
             before_tiles: HashMap::new(),
             before_mask_tiles: HashMap::new(),
@@ -766,15 +949,45 @@ impl StrokeSession {
         } else {
             1.0
         };
-        (self.diameter * scale).max(0.5)
+        (self.diameter * scale * self.radius_scale).max(0.5)
     }
 
     fn pressure_alpha(&self) -> f32 {
-        if self.pressure_settings.opacity {
+        let pressure = if self.pressure_settings.opacity {
             self.pressure
         } else {
             1.0
+        };
+        pressure * self.tail_fade
+    }
+
+    /// Runs the stroke on past its last dab with shrinking, fading dabs, so a bristle stroke
+    /// finishes in a point the way a fur brush does when the hand lifts. The pixels already
+    /// painted keep their coverage, so only the new tail is added.
+    fn taper_tail(&mut self, doc: &mut CanvasDoc) {
+        if self.tip_shape != BrushTipShape::Bristle || self.travel_dir == (0.0, 0.0) {
+            return;
         }
+        if self.taper <= 0.0 {
+            return;
+        }
+        let (travel_x, travel_y) = self.travel_dir;
+        let tail = (self.diameter * 2.0 * self.taper).max(6.0);
+        let step = (self.diameter * self.spacing).max(0.5);
+        let mut traveled = step;
+        let (mut x, mut y) = self.last_pos;
+        while traveled <= tail {
+            let reach = 1.0 - traveled / tail;
+            self.radius_scale = reach.clamp(0.08, 1.0);
+            self.tail_fade = reach.clamp(0.1, 1.0);
+            self.stroke_length += step;
+            x += travel_x * step;
+            y += travel_y * step;
+            self.dab_at(doc, x, y);
+            traveled += step;
+        }
+        self.radius_scale = 1.0;
+        self.tail_fade = 1.0;
     }
 
     /// Continues the stroke smoothly from the previous point to `pos`.
@@ -798,6 +1011,7 @@ impl StrokeSession {
         let step = (self.effective_diameter() * self.spacing).max(0.5);
         let dir_x = dx / seg_len;
         let dir_y = dy / seg_len;
+        self.travel_dir = (dir_x, dir_y);
 
         let mut traveled = step - self.distance_remainder;
         while traveled <= seg_len {
@@ -813,6 +1027,7 @@ impl StrokeSession {
                 px += ang.cos() * mag;
                 py += ang.sin() * mag;
             }
+            self.stroke_length += step;
             self.dab_at(doc, px, py);
             traveled += step;
         }
@@ -923,6 +1138,88 @@ impl StrokeSession {
                                     0.0
                                 };
                                 base * droplet_keep
+                            }
+                        }
+                        BrushTipShape::Bristle => {
+                            if base <= 0.0 {
+                                0.0
+                            } else {
+                                // Hairs run along the stroke, and each one is a dash of its own
+                                // length rather than a stripe from end to end: that is what makes a
+                                // drag read as a tuft of fur instead of a ribbed ribbon. The whole
+                                // stroke also fades up out of its first dab, so a flick starts as a
+                                // point.
+                                let (travel_x, travel_y) = if self.travel_dir == (0.0, 0.0) {
+                                    (cos_a, sin_a)
+                                } else {
+                                    self.travel_dir
+                                };
+                                let hairs = self.hair_count.clamp(1, 64) as f32;
+                                let along = self.stroke_length;
+                                let base = (dy * travel_x - dx * travel_y) / radius;
+                                // Every hair bows on its own phase, so neighbours hook apart
+                                // instead of swaying as one slab: that is the tufted silhouette
+                                // and the hooked end of each strand. The phase is keyed to the
+                                // hair index across the tip, not to the normalised position,
+                                // which only crosses two or three integers near the centre and
+                                // so made whole groups of hairs bow in step at any hair count.
+                                let hair_index = (base * hairs).floor() as i32;
+                                let bow = if self.curl > 0.0 {
+                                    let phase =
+                                        hash_2d_unit(hair_index, 3, 149) * std::f32::consts::TAU;
+                                    ((along / (radius * 2.0) + phase).sin() * 0.08
+                                        + (along / (radius * 5.5) + phase * 0.6).sin() * 0.05)
+                                        * self.curl
+                                } else {
+                                    0.0
+                                };
+                                let wobble = hash_2d_unit(px.div_euclid(3), py.div_euclid(3), 71);
+                                let across = (base + bow + (wobble - 0.5) * 0.06) * hairs;
+                                let cell = across.floor();
+                                let offset = (across - cell - 0.5).abs() * 2.0;
+                                let band = (1.0 - offset / 0.7).clamp(0.0, 1.0);
+                                let hair = hash_2d_unit(cell as i32, 0, 131);
+                                let hair_len =
+                                    (radius * (0.6 + 1.4 * hair) * self.strand_length).max(1.0);
+                                let dash = hash_2d_unit(
+                                    cell as i32,
+                                    (self.stroke_length / hair_len) as i32,
+                                    197,
+                                );
+                                let dash_keep = if dash > 0.32 { 1.0 } else { 0.0 };
+                                let clump = hash_2d_unit(
+                                    px.div_euclid(2),
+                                    py.div_euclid(2),
+                                    self.dab_index.wrapping_add(233),
+                                );
+                                let head = if self.taper <= 0.0 {
+                                    1.0
+                                } else {
+                                    (self.stroke_length
+                                        / (self.effective_diameter() * 1.2 * self.taper))
+                                        .clamp(0.2, 1.0)
+                                };
+                                base * band
+                                    * dash_keep
+                                    * (0.65 + 0.35 * clump)
+                                    * head
+                                    * (1.0 - self.texture_strength * (1.0 - hair))
+                            }
+                        }
+                        BrushTipShape::Halftone => {
+                            if base <= 0.0 {
+                                0.0
+                            } else {
+                                // A dot screen in document space, so dabs that overlap put their
+                                // dots on the same grid instead of smearing it.
+                                let pitch = (radius * 0.55).clamp(2.5, 9.0);
+                                let dot_x = px as f32 + 0.5;
+                                let dot_y = py as f32 + 0.5;
+                                let dx_dot = dot_x - (dot_x / pitch + 0.5).floor() * pitch;
+                                let dy_dot = dot_y - (dot_y / pitch + 0.5).floor() * pitch;
+                                let dot_radius = pitch * (0.18 + 0.32 * self.hardness);
+                                let d = (dx_dot * dx_dot + dy_dot * dy_dot).sqrt();
+                                base * (1.0 - (d / dot_radius).clamp(0.0, 1.0))
                             }
                         }
                     }
@@ -1224,7 +1521,8 @@ impl StrokeSession {
     }
 
     /// Finalizes the stroke, prunes empty/default tiles, and pushes an undoable diff.
-    pub fn finish(self, doc: &mut CanvasDoc) {
+    pub fn finish(mut self, doc: &mut CanvasDoc) {
+        self.taper_tail(doc);
         if self.mode.is_quick_mask() {
             if self.quick_mask_changed
                 && let Some(before) = self.before_selection
@@ -1574,8 +1872,37 @@ mod tests {
     }
 
     #[test]
+    fn bristle_settings_clamp_and_default_to_the_preset_look() {
+        let defaults = BrushSettings::DEFAULT_INIT.sanitized();
+        assert_eq!(defaults.curl, 1.0);
+        assert_eq!(defaults.hair_count, 7);
+        assert_eq!(defaults.strand_length, 1.0);
+        assert_eq!(defaults.taper, 1.0);
+
+        let wild = BrushSettings {
+            curl: 9.0,
+            hair_count: 0,
+            strand_length: 0.0,
+            taper: 9.0,
+            ..BrushSettings::DEFAULT_INIT
+        }
+        .sanitized();
+        assert_eq!(wild.curl, 1.0);
+        assert_eq!(wild.hair_count, 1);
+        assert_eq!(wild.strand_length, 0.1);
+        assert_eq!(wild.taper, 3.0);
+
+        let square = BrushSettings {
+            taper: -1.0,
+            ..BrushSettings::DEFAULT_INIT
+        }
+        .sanitized();
+        assert_eq!(square.taper, 0.0);
+    }
+
+    #[test]
     fn calligraphic_angle_and_chalk_presets_shape_dab() {
-        assert_eq!(BUILTIN_BRUSH_PRESETS.len(), 13);
+        assert_eq!(BUILTIN_BRUSH_PRESETS.len(), 20);
         let mut doc = CanvasDoc::new_blank("PresetTest", 64, 64, None);
         let layer_id = doc.active_layer_id;
 
