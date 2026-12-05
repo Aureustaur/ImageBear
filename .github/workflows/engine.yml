@@ -52,6 +52,7 @@ jobs:
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           name: editor-core ${{ steps.version.outputs.version }}
+          make_latest: false
           body: |
             Standalone `imagebear-editor-core` crate for ImageBear and CutBear.
 

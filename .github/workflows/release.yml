@@ -205,6 +205,7 @@ jobs:
         with:
           name: ImageBear ${{ github.ref_name }}
           body_path: release-notes.md
+          make_latest: true
           files: artifacts/*
 
   verify-published:
