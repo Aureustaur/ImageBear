@@ -353,8 +353,8 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
         settings: BrushSettings {
             diameter: 22.0,
             hardness: 0.85,
-            opacity: 0.95,
-            flow: 0.95,
+            opacity: 0.47,
+            flow: 0.47,
             spacing: 0.03,
             tip_shape: BrushTipShape::Bristle,
             roundness: 0.85,
@@ -374,8 +374,8 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
         settings: BrushSettings {
             diameter: 76.0,
             hardness: 0.40,
-            opacity: 0.85,
-            flow: 0.60,
+            opacity: 0.49,
+            flow: 0.35,
             spacing: 0.03,
             tip_shape: BrushTipShape::Bristle,
             roundness: 0.60,
@@ -395,8 +395,8 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
         settings: BrushSettings {
             diameter: 64.0,
             hardness: 0.35,
-            opacity: 0.90,
-            flow: 0.60,
+            opacity: 0.58,
+            flow: 0.39,
             spacing: 0.06,
             tip_shape: BrushTipShape::Bristle,
             roundness: 0.90,
@@ -456,8 +456,8 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
         settings: BrushSettings {
             diameter: 8.0,
             hardness: 0.95,
-            opacity: 0.90,
-            flow: 0.85,
+            opacity: 0.42,
+            flow: 0.40,
             spacing: 0.03,
             tip_shape: BrushTipShape::Bristle,
             roundness: 0.40,
