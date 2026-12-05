@@ -50,12 +50,24 @@ if [ "$total" -eq 0 ]; then
   exit 1
 fi
 
-lead="$(awk '
-  /^### / { in_section = 1; next }
-  in_section && /^- / { collecting = 1; sub(/^- /, ""); print; next }
-  collecting && /^  / { print; next }
-  collecting { exit }
-' "$changes" | tr '\n' ' ' | sed -E 's/[[:space:]]+/ /g')"
+# A release that fixes something should lead with the fix, whatever order the changelog section
+# happens to be written in: take the first entry under "### Fixed" when there is one and fall back
+# to the first entry anywhere. Additions and test notes can then sit where they read best without
+# taking over the headline. The summary and every section still come from CHANGELOG.md, so the notes
+# behave the same whether they are generated on a tag or re-run later.
+lead_from_section() {
+  awk -v want="${1:-}" '
+    /^### / { in_section = (want == "" || $0 == "### " want); collecting = 0; next }
+    in_section && /^- / { collecting = 1; sub(/^- /, ""); print; next }
+    in_section && collecting && /^  / { print; next }
+    in_section && collecting { exit }
+  ' "$changes"
+}
+
+lead="$(lead_from_section Fixed | tr '\n' ' ' | sed -E 's/[[:space:]]+/ /g')"
+if [ -z "$lead" ]; then
+  lead="$(lead_from_section | tr '\n' ' ' | sed -E 's/[[:space:]]+/ /g')"
+fi
 lead="$(printf '%s' "$lead" | sed -E 's/\[([^]]+)\]\([^)]*\)/\1/g')"
 lead="${lead%%.*}"
 summary="This release contains ${total} categorized changes."

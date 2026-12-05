@@ -9,17 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.0.6] - 2026-12-05
 
-### Added
-
-- Bristle behaviour tests: one dab must ink its whole tip, hardness must fill the outer rings of
-  the tip monotonically, and both sides of the hair axis must carry ink. The goldens can only say a
-  brush has not changed, which is how a half-painted dab stayed current for as long as it did.
-- A fur weight test: every fur preset is painted on the 1600 x 1200 document page and must stay
-  within 3 percent of its recorded ink sum, with no golden-update escape, and a guard fails if a
-  Bristle preset ships without a weight.
-- `docs/BRUSHES.md`: what each of the twenty presets is for, its diameter, flow and opacity, and the
-  document-scale ink a fur retune has to match.
-
 ### Fixed
 
 - Bristle tips no longer discard the dab's radial falloff. The hair pattern shadowed it with the
@@ -48,6 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   blend and the accumulation instead of being clamped away.
 - The determinism test no longer re-renders every brush at document size, taking the gate's copy of
   it from 13.6 s to 0.5 s, and a new guard fails when a preset outgrows the scaled golden page.
+
+### Added
+
+- Bristle behaviour tests: one dab must ink its whole tip, hardness must fill the outer rings of
+  the tip monotonically, and both sides of the hair axis must carry ink. The goldens can only say a
+  brush has not changed, which is how a half-painted dab stayed current for as long as it did.
+- A fur weight test: every fur preset is painted on the 1600 x 1200 document page and must stay
+  within 3 percent of its recorded ink sum, with no golden-update escape, and a guard fails if a
+  Bristle preset ships without a weight.
+- `docs/BRUSHES.md`: what each of the twenty presets is for, its diameter, flow and opacity, and the
+  document-scale ink a fur retune has to match.
 
 ## [2.0.5] - 2026-12-05
 
