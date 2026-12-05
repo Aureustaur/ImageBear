@@ -5,6 +5,14 @@ All notable changes to **ImageBear** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-05
+
+### Changed
+
+- Replaced inherited third-party editor branding with neutral ImageBear terminology in the About dialog, documentation, desktop integration, and source identifiers.
+- Updated the Linux desktop entry to drop the external PSD MIME association; PSD import and export remain available through File > Open.
+- Renamed internal theme identifiers and the editor parity test to neutral names. No editing behavior changed.
+
 ## [2.0.0] - 2026-12-05
 
 ### Changed

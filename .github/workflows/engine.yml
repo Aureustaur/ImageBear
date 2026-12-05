@@ -56,7 +56,7 @@ jobs:
           body: |
             Standalone `imagebear-editor-core` crate for ImageBear and CutBear.
 
-            This release is the engine target for ImageBear 2.0.0. CutBear
+            This release is the engine target for ImageBear 2.0.1. CutBear
             remains on `editor-core-v1.2.2` until its next engine update. The
             crate retains the `editor_core` library name so existing consumers
             keep their imports.
