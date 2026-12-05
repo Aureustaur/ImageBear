@@ -68,6 +68,10 @@ fn default_taper() -> f32 {
     1.0
 }
 
+fn default_hair_coverage() -> f32 {
+    0.7
+}
+
 /// Parameters controlling the Brush tool.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct BrushSettings {
@@ -103,6 +107,10 @@ pub struct BrushSettings {
     /// and to fade out past its end. `1.0` is the stock fade, `0.0` starts and stops square.
     #[serde(default = "default_taper")]
     pub taper: f32,
+    /// How much of its cell across the tip each hair fills, as a fraction: `0.7` leaves a gap
+    /// between neighbours, `1.0` closes it, above that the hairs overlap into a solid band.
+    #[serde(default = "default_hair_coverage")]
+    pub hair_coverage: f32,
     /// Cursor position exponential smoothing (`0.0..=1.0`).
     pub smoothing: f32,
     /// Active painting blend mode (`Normal`, `Multiply`, `Screen`, etc.).
@@ -132,6 +140,7 @@ impl BrushSettings {
         hair_count: 7,
         strand_length: 1.0,
         taper: 1.0,
+        hair_coverage: 0.7,
     };
 
     /// The values the stroke engine can safely use, whatever the caller supplied: the options bar,
@@ -157,6 +166,7 @@ impl BrushSettings {
             hair_count: self.hair_count.clamp(1, 64),
             strand_length: clamp_finite(self.strand_length, 0.1, 4.0, 1.0),
             taper: clamp_finite(self.taper, 0.0, 3.0, 1.0),
+            hair_coverage: clamp_finite(self.hair_coverage, 0.05, 1.5, 0.7),
             ..self
         }
     }
@@ -801,6 +811,7 @@ pub struct StrokeSession {
     hair_count: u32,
     strand_length: f32,
     taper: f32,
+    hair_coverage: f32,
     smoothing: f32,
     blend_mode: BlendMode,
     wet_mix: f32,
@@ -908,6 +919,7 @@ impl StrokeSession {
             hair_count: settings.hair_count,
             strand_length: settings.strand_length,
             taper: settings.taper,
+            hair_coverage: settings.hair_coverage,
             smoothing: settings.smoothing,
             blend_mode: settings.blend_mode,
             wet_mix: settings.wet_mix,
@@ -1177,7 +1189,8 @@ impl StrokeSession {
                                 let across = (base + bow + (wobble - 0.5) * 0.06) * hairs;
                                 let cell = across.floor();
                                 let offset = (across - cell - 0.5).abs() * 2.0;
-                                let band = (1.0 - offset / 0.7).clamp(0.0, 1.0);
+                                let band =
+                                    (1.0 - offset / self.hair_coverage).clamp(0.0, 1.0);
                                 let hair = hash_2d_unit(cell as i32, 0, 131);
                                 let hair_len =
                                     (radius * (0.6 + 1.4 * hair) * self.strand_length).max(1.0);
@@ -1878,12 +1891,14 @@ mod tests {
         assert_eq!(defaults.hair_count, 7);
         assert_eq!(defaults.strand_length, 1.0);
         assert_eq!(defaults.taper, 1.0);
+        assert_eq!(defaults.hair_coverage, 0.7);
 
         let wild = BrushSettings {
             curl: 9.0,
             hair_count: 0,
             strand_length: 0.0,
             taper: 9.0,
+            hair_coverage: 0.0,
             ..BrushSettings::DEFAULT_INIT
         }
         .sanitized();
@@ -1891,6 +1906,7 @@ mod tests {
         assert_eq!(wild.hair_count, 1);
         assert_eq!(wild.strand_length, 0.1);
         assert_eq!(wild.taper, 3.0);
+        assert_eq!(wild.hair_coverage, 0.05);
 
         let square = BrushSettings {
             taper: -1.0,
