@@ -236,7 +236,9 @@ Brand artwork and regeneration steps are documented in [docs/BRANDING.md](docs/B
 Brush presets are covered by golden images in `crates/editor-core/tests/goldens/brushes`: the test
 paints one fixed stroke per brush and compares it pixel for pixel, so a change to the stroke engine
 or a preset fails the gate. Regenerate them deliberately with
-`UPDATE_GOLDENS=1 cargo test -p imagebear-editor-core --test brush_goldens`.
+`UPDATE_GOLDENS=1 cargo test -p imagebear-editor-core --test brush_goldens`. What each fur preset is
+for, the flow and opacity it ships with, and the document-scale ink a retune has to match are in
+[docs/BRUSHES.md](docs/BRUSHES.md).
 
 Stroke latency is measured by `make bench`, an ignored release-mode test on a 2480x3508 page with
 a scatter-and-texture brush. How to run it, what it times and the recorded baseline are in
