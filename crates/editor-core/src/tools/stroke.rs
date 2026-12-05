@@ -332,7 +332,7 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
         name: "Fine Fur",
         category: "Fur & Scales",
         settings: BrushSettings {
-            diameter: 13.0,
+            diameter: 22.0,
             hardness: 0.85,
             opacity: 0.95,
             flow: 0.95,
@@ -342,7 +342,7 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
             scatter: 0.05,
             texture_strength: 0.15,
             curl: 0.50,
-            hair_count: 7,
+            hair_count: 11,
             strand_length: 1.10,
             taper: 0.60,
             smoothing: 0.15,
