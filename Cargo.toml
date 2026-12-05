@@ -26,4 +26,4 @@ flate2 = "1.1"
 eframe = "0.38"
 egui = "0.38"
 winit = "0.30"
-rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
