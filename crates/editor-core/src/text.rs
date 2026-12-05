@@ -4,12 +4,13 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, OnceLock};
 
 use cosmic_text::{
-    Align, Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style, SwashCache, SwashContent,
-    Weight,
+    Align, Attrs, Buffer, Command, Family, FontSystem, Metrics, Shaping, Style, SwashCache,
+    SwashContent, Weight,
 };
 
 use crate::color::{ColorF32, ColorRgba8};
 use crate::tile::TileGrid;
+use crate::vector::{AnchorPoint, VectorPath, VectorSubpath};
 
 struct TextEngine {
     font_system: FontSystem,
@@ -493,6 +494,83 @@ impl TextLayer {
         }
     }
 
+    /// Glyph outlines in document pixels for cutting, with counters kept as
+    /// separately wound subpaths and rotation applied about the box centre.
+    ///
+    /// This uses `SwashCache::get_outline_commands`, so the cutter gets the
+    /// font's true Bezier contours instead of a trace of the rasterized tiles.
+    /// The warp, tracking, box wrapping, and fake-italic skew match the
+    /// rendered layer.
+    pub fn outline_paths(&self) -> VectorPath {
+        let mut path = VectorPath::new();
+        let font_size = self.font_size.clamp(4.0, 512.0);
+        let line_h = self.line_height_px();
+        if self.text.is_empty() || self.color.a == 0 {
+            return path;
+        }
+
+        let max_line_w = with_text_engine(|eng| {
+            let metrics = Metrics::new(font_size, line_h);
+            let mut buffer = Buffer::new(&mut eng.font_system, metrics);
+            let width = self.box_width.unwrap_or(8192.0);
+            buffer.set_size(Some(width), None);
+            let attrs = attrs_for(self);
+            buffer.set_text(&self.text, &attrs, Shaping::Advanced, self.align_opt());
+            buffer.shape_until_scroll(&mut eng.font_system, false);
+            let mut max_line_w = 1.0_f32;
+            for run in buffer.layout_runs() {
+                max_line_w = max_line_w.max(run.line_w);
+            }
+            max_line_w
+        });
+
+        with_text_engine(|eng| {
+            let metrics = Metrics::new(font_size, line_h);
+            let mut buffer = Buffer::new(&mut eng.font_system, metrics);
+            let width = self.box_width.unwrap_or(8192.0);
+            buffer.set_size(Some(width), None);
+            let attrs = attrs_for(self);
+            buffer.set_text(&self.text, &attrs, Shaping::Advanced, self.align_opt());
+            buffer.shape_until_scroll(&mut eng.font_system, false);
+
+            for run in buffer.layout_runs() {
+                let mut track_offset = 0.0_f32;
+                for glyph in run.glyphs {
+                    let gx = self.pos[0] + track_offset;
+                    let warp_dy = match self.warp {
+                        TextWarp::None => 0.0,
+                        TextWarp::Arc { bend } => {
+                            let norm = ((glyph.x + track_offset) / max_line_w) * 2.0 - 1.0;
+                            -bend * (font_size * 0.8) * (1.0 - norm * norm)
+                        }
+                    };
+                    let phys = glyph.physical((gx, self.pos[1] + run.line_y + warp_dy), 1.0);
+                    let cache_key = phys.cache_key;
+                    let base_x = phys.x as f32;
+                    let base_y = phys.y as f32;
+                    if let Some(commands) = eng
+                        .swash_cache
+                        .get_outline_commands(&mut eng.font_system, cache_key)
+                    {
+                        append_glyph_outline(&mut path, commands, base_x, base_y);
+                    }
+                    track_offset += self.tracking;
+                }
+            }
+        });
+
+        if self.rotation.abs() >= 1e-4 {
+            for subpath in &mut path.subpaths {
+                for point in &mut subpath.points {
+                    point.pos = self.rotate_point(point.pos);
+                    point.handle_in = self.rotate_point(point.handle_in);
+                    point.handle_out = self.rotate_point(point.handle_out);
+                }
+            }
+        }
+        path
+    }
+
     pub fn to_svg_element(&self) -> String {
         let escaped = self
             .text
@@ -529,6 +607,74 @@ impl TextLayer {
             self.color.a as f32 / 255.0
         )
     }
+}
+
+/// Appends one glyph's outline commands as document-space contours. The
+/// commands are y-up at the integer glyph origin, so y is flipped into
+/// document space (`base_y - y`). Quadratics become exact cubics.
+fn append_glyph_outline(path: &mut VectorPath, commands: &[Command], base_x: f32, base_y: f32) {
+    let mut points: Vec<AnchorPoint> = Vec::new();
+    let mut closed = false;
+
+    for command in commands {
+        match *command {
+            Command::MoveTo(p) => {
+                finish_subpath(path, &mut points, &mut closed);
+                let x = base_x + p.x;
+                let y = base_y - p.y;
+                points.push(AnchorPoint::corner(x, y));
+            }
+            Command::LineTo(p) => {
+                let x = base_x + p.x;
+                let y = base_y - p.y;
+                points.push(AnchorPoint::corner(x, y));
+            }
+            Command::QuadTo(control, end) => {
+                let Some(from) = points.last().map(|point| point.pos) else {
+                    continue;
+                };
+                let qx = base_x + control.x;
+                let qy = base_y - control.y;
+                let ex = base_x + end.x;
+                let ey = base_y - end.y;
+                let out = [
+                    from[0] + (qx - from[0]) * (2.0 / 3.0),
+                    from[1] + (qy - from[1]) * (2.0 / 3.0),
+                ];
+                let handle_in = [ex + (qx - ex) * (2.0 / 3.0), ey + (qy - ey) * (2.0 / 3.0)];
+                if let Some(last) = points.last_mut() {
+                    last.handle_out = out;
+                }
+                points.push(AnchorPoint::smooth([ex, ey], handle_in, [ex, ey]));
+            }
+            Command::CurveTo(control1, control2, end) => {
+                let c1 = [base_x + control1.x, base_y - control1.y];
+                let c2 = [base_x + control2.x, base_y - control2.y];
+                let e = [base_x + end.x, base_y - end.y];
+                if let Some(last) = points.last_mut() {
+                    last.handle_out = c1;
+                }
+                points.push(AnchorPoint::smooth(e, c2, e));
+            }
+            Command::Close => {
+                closed = true;
+                finish_subpath(path, &mut points, &mut closed);
+            }
+        }
+    }
+    finish_subpath(path, &mut points, &mut closed);
+}
+
+fn finish_subpath(path: &mut VectorPath, points: &mut Vec<AnchorPoint>, closed: &mut bool) {
+    if points.len() >= 2 {
+        path.subpaths.push(VectorSubpath {
+            points: std::mem::take(points),
+            closed: *closed,
+        });
+    } else {
+        points.clear();
+    }
+    *closed = false;
 }
 
 /// Bilinear sample of the straight-alpha coverage mask.
@@ -630,6 +776,61 @@ mod tests {
         wrapped.box_height = None;
         wrapped.rasterize(400, 300);
         assert!(wrapped.bounds[3] > wrapped.line_height_px());
+    }
+
+    #[test]
+    fn outline_paths_trace_true_glyph_contours() {
+        let t = TextLayer::new("O", [10.0, 40.0], ColorRgba8::BLACK, 400, 120);
+        if list_system_font_families().is_empty() {
+            return;
+        }
+
+        let outlines = t.outline_paths();
+
+        assert!(!outlines.subpaths.is_empty(), "the glyph has an outline");
+        assert!(outlines.subpaths[0].points.len() >= 3);
+        assert!(outlines.subpaths[0].closed);
+        if outlines.subpaths.len() > 1 {
+            let outer = signed_outline_area(&outlines.subpaths[0].points);
+            let counter = signed_outline_area(&outlines.subpaths[1].points);
+            assert!(
+                outer * counter < 0.0,
+                "the counter must wind opposite the outer contour: {outer} vs {counter}"
+            );
+        }
+    }
+
+    #[test]
+    fn outline_paths_follow_rotation_and_do_not_pixelate() {
+        let mut t = TextLayer::new("Ag", [10.0, 40.0], ColorRgba8::BLACK, 400, 200);
+        if list_system_font_families().is_empty() {
+            return;
+        }
+        let before = t.outline_paths();
+        if before.subpaths.is_empty() {
+            return;
+        }
+        t.rotation = std::f32::consts::FRAC_PI_2;
+        let after = t.outline_paths();
+        assert_ne!(before, after, "rotation moves the outlines");
+
+        // Outline anchors keep sub-pixel freedom rather than snapping to the
+        // integer pixel grid of the raster tiles.
+        let fractional = after.subpaths.iter().flat_map(|sp| &sp.points).any(|p| {
+            (p.pos[0] - p.pos[0].round()).abs() > 1.0e-3
+                || (p.pos[1] - p.pos[1].round()).abs() > 1.0e-3
+        });
+        assert!(fractional, "outline points are not whole pixels");
+    }
+
+    fn signed_outline_area(points: &[AnchorPoint]) -> f32 {
+        let mut sum = 0.0;
+        for index in 0..points.len() {
+            let a = points[index].pos;
+            let b = points[(index + 1) % points.len()].pos;
+            sum += a[0] * b[1] - b[0] * a[1];
+        }
+        sum * 0.5
     }
 
     #[test]
