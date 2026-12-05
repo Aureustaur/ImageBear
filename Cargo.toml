@@ -15,7 +15,7 @@ license = "Apache-2.0"
 rayon = "1.12"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp", "tga", "ico"] }
 gif = "0.14"
-resvg = "0.47"
+resvg = "0.50"
 cosmic-text = "0.19"
 fast_image_resize = "6"
 nalgebra = "0.35"
