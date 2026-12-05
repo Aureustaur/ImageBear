@@ -111,6 +111,10 @@ pub struct BrushSettings {
     /// between neighbours, `1.0` closes it, above that the hairs overlap into a solid band.
     #[serde(default = "default_hair_coverage")]
     pub hair_coverage: f32,
+    /// Direction the hairs run, in degrees, or `None` to follow the stroke. A fixed angle is
+    /// anchored to the page, so fur grain stays put however the stroke wanders.
+    #[serde(default)]
+    pub hair_angle_deg: Option<f32>,
     /// Cursor position exponential smoothing (`0.0..=1.0`).
     pub smoothing: f32,
     /// Active painting blend mode (`Normal`, `Multiply`, `Screen`, etc.).
@@ -141,6 +145,7 @@ impl BrushSettings {
         strand_length: 1.0,
         taper: 1.0,
         hair_coverage: 0.7,
+        hair_angle_deg: None,
     };
 
     /// The values the stroke engine can safely use, whatever the caller supplied: the options bar,
@@ -167,6 +172,10 @@ impl BrushSettings {
             strand_length: clamp_finite(self.strand_length, 0.1, 4.0, 1.0),
             taper: clamp_finite(self.taper, 0.0, 3.0, 1.0),
             hair_coverage: clamp_finite(self.hair_coverage, 0.05, 1.5, 0.7),
+            hair_angle_deg: self
+                .hair_angle_deg
+                .filter(|a| a.is_finite())
+                .map(|a| a.rem_euclid(180.0)),
             ..self
         }
     }
@@ -812,6 +821,7 @@ pub struct StrokeSession {
     strand_length: f32,
     taper: f32,
     hair_coverage: f32,
+    hair_axis: Option<(f32, f32)>,
     smoothing: f32,
     blend_mode: BlendMode,
     wet_mix: f32,
@@ -920,6 +930,10 @@ impl StrokeSession {
             strand_length: settings.strand_length,
             taper: settings.taper,
             hair_coverage: settings.hair_coverage,
+            hair_axis: settings.hair_angle_deg.map(|deg| {
+                let radians = deg.to_radians();
+                (radians.cos(), radians.sin())
+            }),
             smoothing: settings.smoothing,
             blend_mode: settings.blend_mode,
             wet_mix: settings.wet_mix,
@@ -1167,8 +1181,25 @@ impl StrokeSession {
                                     self.travel_dir
                                 };
                                 let hairs = self.hair_count.clamp(1, 64) as f32;
-                                let along = self.stroke_length;
-                                let base = (dy * travel_x - dx * travel_y) / radius;
+                                // Hairs run along the stroke unless the brush fixes their angle.
+                                // A fixed angle is measured from the page rather than from the dab,
+                                // so fur grain stays where it is however the stroke wanders; the
+                                // strands, their dashes and their tips then sit still instead of
+                                // travelling with the hand.
+                                let (along, base) = match self.hair_axis {
+                                    Some((axis_x, axis_y)) => {
+                                        let x = px as f32 + 0.5;
+                                        let y = py as f32 + 0.5;
+                                        (
+                                            x * axis_x + y * axis_y,
+                                            (x * axis_y - y * axis_x) / radius,
+                                        )
+                                    }
+                                    None => (
+                                        self.stroke_length,
+                                        (dy * travel_x - dx * travel_y) / radius,
+                                    ),
+                                };
                                 // Every hair bows on its own phase, so neighbours hook apart
                                 // instead of swaying as one slab: that is the tufted silhouette
                                 // and the hooked end of each strand. The phase is keyed to the
@@ -1194,14 +1225,14 @@ impl StrokeSession {
                                     (radius * (0.6 + 1.4 * hair) * self.strand_length).max(1.0);
                                 let dash = hash_2d_unit(
                                     cell as i32,
-                                    (self.stroke_length / hair_len) as i32,
+                                    (along / hair_len).floor() as i32,
                                     197,
                                 );
                                 let dash_keep = if dash > 0.32 { 1.0 } else { 0.0 };
                                 // Each strand thins and fades over the last third of its own
                                 // length, so it ends as a painted hair rather than a blunt cut,
                                 // and the hooked tip reads as the point of a brush hair.
-                                let tip = ((1.0 - (self.stroke_length / hair_len).fract()) / 0.35)
+                                let tip = ((1.0 - (along / hair_len).rem_euclid(1.0)) / 0.35)
                                     .clamp(0.0, 1.0);
                                 let fade = 0.25 + 0.75 * tip;
                                 let band =
@@ -1899,6 +1930,7 @@ mod tests {
         assert_eq!(defaults.strand_length, 1.0);
         assert_eq!(defaults.taper, 1.0);
         assert_eq!(defaults.hair_coverage, 0.7);
+        assert_eq!(defaults.hair_angle_deg, None);
 
         let wild = BrushSettings {
             curl: 9.0,
@@ -1906,6 +1938,7 @@ mod tests {
             strand_length: 0.0,
             taper: 9.0,
             hair_coverage: 0.0,
+            hair_angle_deg: Some(-30.0),
             ..BrushSettings::DEFAULT_INIT
         }
         .sanitized();
@@ -1914,6 +1947,14 @@ mod tests {
         assert_eq!(wild.strand_length, 0.1);
         assert_eq!(wild.taper, 3.0);
         assert_eq!(wild.hair_coverage, 0.05);
+        assert_eq!(wild.hair_angle_deg, Some(150.0));
+
+        let not_a_number = BrushSettings {
+            hair_angle_deg: Some(f32::NAN),
+            ..BrushSettings::DEFAULT_INIT
+        }
+        .sanitized();
+        assert_eq!(not_a_number.hair_angle_deg, None);
 
         let square = BrushSettings {
             taper: -1.0,

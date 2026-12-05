@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the fur presets use it to sharpen Fine Fur and draw Long Fur out.
 - `BrushSettings::hair_coverage` sets how much of its gap each hair fills (0.7 leaves daylight
   between hairs, 1.0 closes it) instead of the fixed 0.7 band.
+- `BrushSettings::hair_angle_deg` holds the bristle hairs at one angle, measured from the page,
+  instead of running them along the stroke, so fur grain stays put when the stroke changes
+  direction. `None`, the default, is the old behaviour.
 
 ### Changed
 
