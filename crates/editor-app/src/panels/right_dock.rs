@@ -1430,7 +1430,7 @@ fn show_navigator_pane(
     thumbs: &ThumbnailCache,
 ) {
     if let Some(nav_tex) = &thumbs.nav_thumb {
-        let tex_sz = nav_tex.size_vec2();
+        let tex_sz = nav_tex.resolution_vec2();
         let avail_w = ui.available_width().max(60.0);
         let scale = (avail_w / tex_sz.x).min(120.0 / tex_sz.y);
         let draw_sz = tex_sz * scale;

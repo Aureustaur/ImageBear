@@ -222,15 +222,9 @@ impl TextLayer {
             let metrics = Metrics::new(self.font_size.clamp(4.0, 512.0), line_h);
             let mut buffer = Buffer::new(&mut eng.font_system, metrics);
             let width = self.box_width.unwrap_or(8192.0).max(64.0);
-            buffer.set_size(&mut eng.font_system, Some(width), None);
+            buffer.set_size(Some(width), None);
             let attrs = attrs_for(self);
-            buffer.set_text(
-                &mut eng.font_system,
-                prefix,
-                &attrs,
-                Shaping::Advanced,
-                Some(Align::Left),
-            );
+            buffer.set_text(prefix, &attrs, Shaping::Advanced, Some(Align::Left));
             buffer.shape_until_scroll(&mut eng.font_system, false);
             let mut x = 0.0_f32;
             let mut lines = 0_usize;
@@ -270,15 +264,9 @@ impl TextLayer {
             let width_opt = self
                 .box_width
                 .or(Some((doc_w as f32 - self.pos[0]).max(64.0)));
-            buffer.set_size(&mut eng.font_system, width_opt, None);
+            buffer.set_size(width_opt, None);
             let attrs = attrs_for(self);
-            buffer.set_text(
-                &mut eng.font_system,
-                &self.text,
-                &attrs,
-                Shaping::Advanced,
-                self.align_opt(),
-            );
+            buffer.set_text(&self.text, &attrs, Shaping::Advanced, self.align_opt());
             buffer.shape_until_scroll(&mut eng.font_system, false);
             let mut max_line_w = 1.0_f32;
             let mut lines = 0_usize;
@@ -313,15 +301,9 @@ impl TextLayer {
             let width_opt = self
                 .box_width
                 .or(Some((doc_w as f32 - self.pos[0]).max(64.0)));
-            buffer.set_size(&mut eng.font_system, width_opt, None);
+            buffer.set_size(width_opt, None);
             let attrs = attrs_for(self);
-            buffer.set_text(
-                &mut eng.font_system,
-                &self.text,
-                &attrs,
-                Shaping::Advanced,
-                self.align_opt(),
-            );
+            buffer.set_text(&self.text, &attrs, Shaping::Advanced, self.align_opt());
             buffer.shape_until_scroll(&mut eng.font_system, false);
 
             for run in buffer.layout_runs() {

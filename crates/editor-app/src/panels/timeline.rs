@@ -328,7 +328,7 @@ pub fn show_timeline_panel(
                                     ui.allocate_exact_size(vec2(64.0, 48.0), Sense::click());
                                 ui.painter().rect_filled(thumb_r, 1.0, CS6_WELL_BG);
                                 if let Some((_, tex)) = state.thumb_cache.get(&fid) {
-                                    let ts = tex.size_vec2();
+                                    let ts = tex.resolution_vec2();
                                     let scale = (thumb_r.width() / ts.x.max(1.0))
                                         .min(thumb_r.height() / ts.y.max(1.0));
                                     let fit_rect =
