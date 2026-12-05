@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Bristle hairs thin and fade over the last third of their own length instead of stopping at a
   blunt cut, so a fur strand ends as a painted hair and a hooked tip reads as a point.
+- Fluff and Long Fur ship wider, 64 px and 76 px instead of 34 px and 40 px. At their old
+  diameters they were a wisp on a 1600 px page: fine for a close-up of a stroke, too faint to read
+  as fur on a document.
 - Documented InkBear across the app guide, install notes, related projects, compatibility
   notes, and engine release notes. The app chart now links InkBear and shows the paint-then-edit
   workflow.

@@ -138,8 +138,8 @@ fn render(settings: BrushSettings) -> Painting {
 /// for every brush up to a diameter of `MAX_PAGE_W / PAGE_DIAMETERS_ACROSS` (102 px today). Past that
 /// the page stops growing while the brush does not: the brush covers more than a tenth of the page
 /// and its golden becomes a closer view rather than a same-scale one. The cap keeps the set's size
-/// bounded, which is the trade here, and no current preset comes near it: the widest is 64 px and
-/// gets its full 640x480 page.
+/// bounded, which is the trade here, and no current preset comes near it: the widest is 76 px and
+/// gets its full 760x570 page.
 fn scaled_page(settings: BrushSettings) -> (u32, u32) {
     let width = (settings.diameter * PAGE_DIAMETERS_ACROSS).clamp(64.0, MAX_PAGE_W);
     let height = (width * 0.75).max(48.0);

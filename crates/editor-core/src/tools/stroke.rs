@@ -372,7 +372,7 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
         name: "Long Fur",
         category: "Fur & Scales",
         settings: BrushSettings {
-            diameter: 40.0,
+            diameter: 76.0,
             hardness: 0.40,
             opacity: 0.85,
             flow: 0.60,
@@ -393,7 +393,7 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
         name: "Fluff",
         category: "Fur & Scales",
         settings: BrushSettings {
-            diameter: 34.0,
+            diameter: 64.0,
             hardness: 0.35,
             opacity: 0.90,
             flow: 0.60,
