@@ -7,7 +7,7 @@
 2. Add a categorized `CHANGELOG.md` section for the version. The release notes
    generator requires at least one change entry.
 3. Run `cargo fmt --all -- --check` and `make gate`. The gate includes the
-   branding check, its packaged-archive regression test, and the full offline
+   branding check, its packaged-archive regression cases, and the full offline
    test suite. The Release workflow also scans the built archives before
    publishing.
 4. Preview the generated notes locally with a downloaded or freshly built set of
