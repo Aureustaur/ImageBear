@@ -1189,8 +1189,6 @@ impl StrokeSession {
                                 let across = (base + bow + (wobble - 0.5) * 0.06) * hairs;
                                 let cell = across.floor();
                                 let offset = (across - cell - 0.5).abs() * 2.0;
-                                let band =
-                                    (1.0 - offset / self.hair_coverage).clamp(0.0, 1.0);
                                 let hair = hash_2d_unit(cell as i32, 0, 131);
                                 let hair_len =
                                     (radius * (0.6 + 1.4 * hair) * self.strand_length).max(1.0);
@@ -1200,6 +1198,14 @@ impl StrokeSession {
                                     197,
                                 );
                                 let dash_keep = if dash > 0.32 { 1.0 } else { 0.0 };
+                                // Each strand thins and fades over the last third of its own
+                                // length, so it ends as a painted hair rather than a blunt cut,
+                                // and the hooked tip reads as the point of a brush hair.
+                                let tip = ((1.0 - (self.stroke_length / hair_len).fract()) / 0.35)
+                                    .clamp(0.0, 1.0);
+                                let fade = 0.25 + 0.75 * tip;
+                                let band =
+                                    (1.0 - offset / (self.hair_coverage * fade)).clamp(0.0, 1.0);
                                 let clump = hash_2d_unit(
                                     px.div_euclid(2),
                                     py.div_euclid(2),
@@ -1214,6 +1220,7 @@ impl StrokeSession {
                                 };
                                 base * band
                                     * dash_keep
+                                    * fade
                                     * (0.65 + 0.35 * clump)
                                     * head
                                     * (1.0 - self.texture_strength * (1.0 - hair))

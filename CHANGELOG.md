@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `BrushSettings::hair_coverage` sets how much of its gap each hair fills (0.7 leaves daylight
   between hairs, 1.0 closes it) instead of the fixed 0.7 band.
 
+### Changed
+
+- Bristle hairs thin and fade over the last third of their own length instead of stopping at a
+  blunt cut, so a fur strand ends as a painted hair and a hooked tip reads as a point.
+
 ## [2.0.4] - 2026-12-05
 
 ### Fixed
