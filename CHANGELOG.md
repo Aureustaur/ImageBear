@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of running them along the stroke, so fur grain stays put when the stroke changes
   direction. `None`, the default, is the old behaviour.
 
+### Fixed
+
+- Bristle tips no longer discard the dab's radial falloff. The hair pattern shadowed it with the
+  across-hair coordinate, which made `hardness` do nothing on a fur brush and left every pixel on
+  one side of the hair axis unpainted, so each dab was a half disc. Hairs now multiply into the
+  falloff, which grades the stroke's edge instead of cutting it.
+
 ### Changed
 
 - Bristle hairs thin and fade over the last third of their own length instead of stopping at a

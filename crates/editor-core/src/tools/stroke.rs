@@ -1167,7 +1167,13 @@ impl StrokeSession {
                             }
                         }
                         BrushTipShape::Bristle => {
-                            if base <= 0.0 {
+                            // The radial falloff is the dab's mask, and the hair pattern multiplies
+                            // into it. It used to be shadowed by the across coordinate below, which
+                            // left hardness with no effect and cut away every pixel on the far side
+                            // of the hair axis, because a negative coordinate made the alpha negative
+                            // and the clamp at the end turned it into nothing.
+                            let falloff = base;
+                            if falloff <= 0.0 {
                                 0.0
                             } else {
                                 // Hairs run along the stroke, and each one is a dash of its own
@@ -1186,7 +1192,7 @@ impl StrokeSession {
                                 // so fur grain stays where it is however the stroke wanders; the
                                 // strands, their dashes and their tips then sit still instead of
                                 // travelling with the hand.
-                                let (along, base) = match self.hair_axis {
+                                let (along, across_unit) = match self.hair_axis {
                                     Some((axis_x, axis_y)) => {
                                         let x = px as f32 + 0.5;
                                         let y = py as f32 + 0.5;
@@ -1206,7 +1212,7 @@ impl StrokeSession {
                                 // hair index across the tip, not to the normalised position,
                                 // which only crosses two or three integers near the centre and
                                 // so made whole groups of hairs bow in step at any hair count.
-                                let hair_index = (base * hairs).floor() as i32;
+                                let hair_index = (across_unit * hairs).floor() as i32;
                                 let bow = if self.curl > 0.0 {
                                     let phase =
                                         hash_2d_unit(hair_index, 3, 149) * std::f32::consts::TAU;
@@ -1217,7 +1223,7 @@ impl StrokeSession {
                                     0.0
                                 };
                                 let wobble = hash_2d_unit(px.div_euclid(3), py.div_euclid(3), 71);
-                                let across = (base + bow + (wobble - 0.5) * 0.06) * hairs;
+                                let across = (across_unit + bow + (wobble - 0.5) * 0.06) * hairs;
                                 let cell = across.floor();
                                 let offset = (across - cell - 0.5).abs() * 2.0;
                                 let hair = hash_2d_unit(cell as i32, 0, 131);
@@ -1249,7 +1255,7 @@ impl StrokeSession {
                                         / (self.effective_diameter() * 1.2 * self.taper))
                                         .clamp(0.2, 1.0)
                                 };
-                                base * band
+                                falloff * band
                                     * dash_keep
                                     * fade
                                     * (0.65 + 0.35 * clump)
