@@ -5,6 +5,14 @@ All notable changes to **PhotoBear** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-05
+
+### Removed
+
+- Cutter-only APIs from `editor-core`: SVG direct-cut extraction
+  (`svg_cut_geometry`, `SvgCutGeometry`, and `SvgCutFeature`) and text-layer
+  glyph outlines. PhotoBear stays an editor; CutBear owns its cutting geometry.
+
 ## [1.2.2] - 2026-12-05
 
 ### Fixed
