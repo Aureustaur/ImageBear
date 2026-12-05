@@ -1,5 +1,6 @@
 //! Stroke latency measurement: how long one pointer sample takes to become paint on an A4 page at
-//! 300 dpi, with a brush that exercises scatter and texture, and what one dab costs.
+//! 300 dpi, with a brush that exercises scatter and texture and with a wide fur brush, and what one
+//! dab costs in each.
 //!
 //! This is a measurement, not a pass/fail test, so it is `#[ignore]`d and never runs in
 //! `make gate`. Run it from a release build so the numbers describe what a painter feels:
@@ -44,6 +45,26 @@ fn measurement_brush() -> BrushSettings {
     }
 }
 
+/// A wide fur brush: the bristle arm hashes a hair width and a dash per pixel, on top of the dab
+/// mask, so its cost is a different shape from the charcoal brush's. The diameter matches the
+/// charcoal brush's 48 px, so the two numbers describe the same footprint.
+fn bristle_brush() -> BrushSettings {
+    BrushSettings {
+        diameter: 48.0,
+        hardness: 0.5,
+        opacity: 1.0,
+        flow: 0.8,
+        spacing: 0.06,
+        tip_shape: BrushTipShape::Bristle,
+        curl: 1.0,
+        hair_count: 12,
+        strand_length: 1.2,
+        taper: 1.0,
+        hair_coverage: 0.7,
+        ..BrushSettings::DEFAULT_INIT
+    }
+}
+
 fn page() -> CanvasDoc {
     CanvasDoc::new_blank("Bench", W, H, Some(ColorRgba8::WHITE))
 }
@@ -65,9 +86,8 @@ fn millis(seconds: f64) -> String {
 }
 
 /// Paints a flat stroke with a meander in it, timing every pointer sample.
-fn measure_stroke() -> (f64, (f64, f64, f64, f64, f64), usize) {
+fn measure_stroke(settings: BrushSettings) -> (f64, (f64, f64, f64, f64, f64), usize) {
     let mut doc = page();
-    let settings = measurement_brush();
     let start = Instant::now();
     let mut session = StrokeSession::begin(
         &mut doc,
@@ -107,15 +127,11 @@ fn measure_stroke() -> (f64, (f64, f64, f64, f64, f64), usize) {
 
 /// Times `dabs` separate dabs, each at its own spot, which is the cost of one dab with none of
 /// the path walking around it.
-fn measure_dabs() -> (f64, f64) {
+fn measure_dabs(settings: BrushSettings) -> (f64, f64) {
     let mut doc = page();
-    let mut session = StrokeSession::begin(
-        &mut doc,
-        (100.0, 100.0),
-        StrokeMode::Brush(INK),
-        measurement_brush(),
-    )
-    .expect("a white page accepts a brush stroke");
+    let mut session =
+        StrokeSession::begin(&mut doc, (100.0, 100.0), StrokeMode::Brush(INK), settings)
+            .expect("a white page accepts a brush stroke");
 
     let mut samples = Vec::with_capacity(DABS);
     for i in 0..DABS {
@@ -131,13 +147,13 @@ fn measure_dabs() -> (f64, f64) {
 }
 
 /// Times samples that move less than one dab spacing, which stamp no paint at all.
-fn measure_idle_samples() -> (f64, f64) {
+fn measure_idle_samples(settings: BrushSettings) -> (f64, f64) {
     let mut doc = page();
     let mut session = StrokeSession::begin(
         &mut doc,
         (200.0, H as f32 * 0.5),
         StrokeMode::Brush(INK),
-        measurement_brush(),
+        settings,
     )
     .expect("a white page accepts a brush stroke");
 
@@ -154,18 +170,17 @@ fn measure_idle_samples() -> (f64, f64) {
     (mean, p95)
 }
 
-#[test]
-#[ignore = "measurement, not a check: run with `make bench`"]
-fn measure_stroke_latency() {
-    let brush = measurement_brush();
+/// Runs the three measurements for one brush and prints them in the shape `docs/PERFORMANCE.md`
+/// records, so a new case only has to describe its brush.
+fn report(title: &str, brush: BrushSettings) {
     // Warm the code paths and the allocator once, so the reported numbers are steady state.
-    let _ = measure_stroke();
+    let _ = measure_stroke(brush);
 
-    let (begin, (mean, p50, p95, max, total), painted) = measure_stroke();
-    let (dab_mean, dab_p95) = measure_dabs();
-    let (idle_mean, idle_p95) = measure_idle_samples();
+    let (begin, (mean, p50, p95, max, total), painted) = measure_stroke(brush);
+    let (dab_mean, dab_p95) = measure_dabs(brush);
+    let (idle_mean, idle_p95) = measure_idle_samples(brush);
 
-    println!("stroke latency baseline");
+    println!("{title}");
     println!(
         "  canvas        {W}x{H} ({:.1} Mpx, A4 at 300 dpi)",
         (W as f64 * H as f64) / 1_000_000.0
@@ -180,6 +195,12 @@ fn measure_stroke_latency() {
         brush.texture_strength,
         brush.scatter
     );
+    if brush.tip_shape == BrushTipShape::Bristle {
+        println!(
+            "  hairs         {} at coverage {:.2}, curl {:.2}, strand {:.2}, taper {:.2}",
+            brush.hair_count, brush.hair_coverage, brush.curl, brush.strand_length, brush.taper
+        );
+    }
     println!("  stroke        {STROKE_SAMPLES} samples, {painted} pixels painted");
     println!("  first dab     {}", millis(begin));
     println!(
@@ -204,4 +225,12 @@ fn measure_stroke_latency() {
         millis(idle_mean),
         millis(idle_p95)
     );
+}
+
+#[test]
+#[ignore = "measurement, not a check: run with `make bench`"]
+fn measure_stroke_latency() {
+    report("stroke latency baseline", measurement_brush());
+    println!();
+    report("stroke latency, wide fur brush (bristle)", bristle_brush());
 }

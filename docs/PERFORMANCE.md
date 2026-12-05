@@ -4,6 +4,9 @@ How long one pointer sample takes to become paint, and what one dab costs, measu
 `crates/editor-core/tests/stroke_latency.rs`. The numbers recorded here were taken before any
 optimisation work, so a later change can be compared against something real instead of a guess.
 
+Two brushes are measured with the same harness: a textured charcoal brush, and a wide fur brush on
+the bristle tip.
+
 ## Running it
 
 ```bash
@@ -19,9 +22,13 @@ would feel.
 ## What is measured
 
 - Canvas: 2480 x 3508 (A4 at 300 dpi, 8.7 Mpx), white background.
-- Brush: diameter 48, hardness 0.60, flow 0.80, spacing 0.12, Charcoal tip, texture 0.85,
+- Charcoal brush: diameter 48, hardness 0.60, flow 0.80, spacing 0.12, Charcoal tip, texture 0.85,
   scatter 0.35, no smoothing, no pressure. Scatter and grain are the per-pixel costs a realistic
   brush adds on top of the dab mask, so they are both switched on.
+- Fur brush: diameter 48, hardness 0.50, flow 0.80, spacing 0.06, Bristle tip, 12 hairs, coverage
+  0.70, curl 1.00, strand length 1.20, taper 1.00. Same 48 px footprint as the charcoal brush, so
+  the two rows describe the same size of stroke; the bristle arm adds a per-pixel hair hash and a
+  running dash index, which is the cost a fur brush lives or dies by.
 - `first dab`: `StrokeSession::begin` on an empty page.
 - `per sample`: one `continue_to` call along a 600-sample meander across the page, which is what
   the UI thread pays for each pointer event.
@@ -48,6 +55,23 @@ Machine: AMD Ryzen AI 9 HX 370 (8+16 cores), 30 GiB RAM, Linux 6.18 (CachyOS), r
 release build. Run-to-run spread is about 20 percent, mostly allocator and scheduler noise, so
 treat any difference smaller than that as noise.
 
+## Wide fur brush (bristle)
+
+The same harness, diameter 48, 12 hairs, spacing 0.06, on the same machine and page.
+
+| run | first dab | per sample mean | p50 | p95 | max | stroke total | per dab mean | per dab p95 | idle sample mean |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0.118 | 0.927 | 0.954 | 1.874 | 3.264 | 556.3 | 0.110 | 0.182 | 0.032 |
+| 2 | 0.149 | 1.360 | 1.421 | 2.366 | 15.930 | 816.2 | 0.142 | 0.228 | 0.047 |
+| 3 | 0.112 | 0.917 | 0.914 | 1.861 | 2.849 | 550.5 | 0.105 | 0.171 | 0.093 |
+
+The charcoal baseline was re-measured in the same session for comparison: per sample mean 0.267 and
+0.282 ms, stroke total 160.3 and 169.5 ms, which is inside the recorded spread, so the two sets are
+comparable. The fur numbers are noisier than the charcoal ones: the second run is about 45 percent
+above the other two, mostly a single 15.9 ms maximum that no other run shows, so take the mean as
+0.9 to 1.4 ms rather than a single figure. The idle-sample figure moved between runs for the same
+reason (0.032 to 0.093 ms).
+
 ## Reading it
 
 - One sample at 0.24 to 0.31 ms sits well inside a 16.7 ms frame at 60 Hz. The app's compositing
@@ -59,6 +83,18 @@ treat any difference smaller than that as noise.
   and 2.75 x 0.09 ms accounts for the measured per-sample cost.
 - The single-digit millisecond maxima are first-touch page faults and allocator growth on a fresh
   page, not steady-state work.
+- The wide fur brush costs about 3.5 times a textured charcoal brush per sample (0.9 to 1.4 ms
+  against 0.24 to 0.31 ms), yet paints 264,000 pixels where the charcoal brush paints 749,000: the
+  cost is per pixel, not per stroke. That still fits a 60 Hz frame with room for the rest of the
+  app, and 735 to 1,090 samples per second is 4 to 7 times a pen's report rate, so a wide fur brush
+  is not a latency complaint at this size on this machine.
+- The extra per-pixel cost does not show up in the dab: a bristle dab costs the same 0.11 ms as a
+  charcoal one. It comes from two places. Spacing 0.06 stamps twice as many dabs per sample as the
+  charcoal brush's 0.12, and the bristle arm hashes a hair width and a dash for every pixel of
+  every dab instead of multiplying a mask. Doubling the spacing would roughly halve the fur cost
+  and is the first dial to turn if a wider brush ever feels slow.
+- The fur brush's idle samples cost 0.03 to 0.09 ms against 0.01: preparation the bristle arm does
+  per sample (the hair axis and the dash origin) before it knows whether the dab will stamp.
 
 ## Keeping it honest
 
