@@ -3,48 +3,27 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use editor_core::{CanvasDoc, ColorRgba8, load_image_file, save_png_file};
 
 /// Path to the CLI binary under test.
 ///
-/// `CARGO_BIN_EXE_imagebear-cli` is an absolute path baked in when the test binary is compiled, and
-/// Cargo only creates the binary it points at in a run that builds the bin. A target directory that
-/// was built earlier, or a checkout that has been moved or renamed since, leaves that path dangling
-/// and every test dies with ENOENT before it checks anything. Fall back to the binary beside the
-/// profile directory this test binary itself runs from, which Cargo keeps next to it.
-fn bin() -> &'static Path {
-    static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| {
-        let reported = PathBuf::from(env!("CARGO_BIN_EXE_imagebear-cli"));
-        if reported.is_file() {
-            return reported;
-        }
-        if let Some(nearby) = beside_profile() {
-            return nearby;
-        }
-        panic!(
-            "no imagebear-cli binary at {} or beside the test binary; \
-             rebuild the tests with `cargo test -p imagebear-cli`",
-            reported.display()
-        );
-    })
-}
-
-/// The CLI built into the profile directory holding the running test binary, e.g.
-/// `target/debug/imagebear-cli` for a test binary under `target/debug/...`.
-fn beside_profile() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let profile = exe.ancestors().find(|dir| {
-        matches!(
-            dir.file_name().and_then(|name| name.to_str()),
-            Some("debug" | "release")
-        )
-    })?;
-    let candidate = profile.join(format!("imagebear-cli{}", std::env::consts::EXE_SUFFIX));
-    candidate.is_file().then_some(candidate)
+/// `CARGO_BIN_EXE_imagebear-cli` is absolute and baked in when the tests are compiled, so it
+/// dangles whenever the checkout has moved or been renamed since; the binary Cargo linked beside
+/// the test binary is the same file.
+fn bin() -> PathBuf {
+    let reported = PathBuf::from(env!("CARGO_BIN_EXE_imagebear-cli"));
+    if reported.is_file() {
+        return reported;
+    }
+    let name = format!("imagebear-cli{}", std::env::consts::EXE_SUFFIX);
+    let exe = std::env::current_exe().expect("path to the test binary");
+    exe.ancestors()
+        .skip(1)
+        .map(|dir| dir.join(&name))
+        .find(|candidate| candidate.is_file())
+        .unwrap_or_else(|| panic!("no imagebear-cli binary at {}", reported.display()))
 }
 
 struct TempDir(PathBuf);
