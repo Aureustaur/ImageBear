@@ -21,7 +21,7 @@ modules:
     build-options:
       append-path: /usr/lib/sdk/rust-stable/bin
       env:
-        CARGO_HOME: /run/build/imagebear
+        CARGO_HOME: /run/build/imagebear/cargo
     build-commands:
       - install -Dm644 packaging/flathub/cargo-config.toml "$CARGO_HOME/config.toml"
       - cargo build --release --locked --offline
