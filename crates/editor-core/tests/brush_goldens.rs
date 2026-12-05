@@ -6,7 +6,8 @@
 //! engine changes. `brushes/scaled/` gives each brush a page sized from its own diameter, so the
 //! brush covers the same fraction of the page whatever its width: a 46 px brush is judged on a
 //! 460 px page rather than filling a fifth of a 128 px one, where its hairs cross the stroke at a
-//! steep angle and the golden flatters or slanders it depending on size.
+//! steep angle and the golden flatters or slanders it depending on size. That page is capped, which
+//! only matters for a brush wider than a tenth of [`MAX_PAGE_W`]; see [`scaled_page`].
 //!
 //! Regenerate deliberately with
 //! `UPDATE_GOLDENS=1 cargo test -p imagebear-editor-core --test brush_goldens`.
@@ -26,9 +27,18 @@ const INK: ColorRgba8 = ColorRgba8::from_rgba(28, 30, 46, 255);
 /// Largest per-channel difference a golden tolerates, so another machine's rounding does not fail
 /// the gate while a real change to a stroke still does.
 const TOLERANCE: u8 = 2;
-/// Page width per diameter for the scaled set, so the stroke is ten brush widths long whatever
-/// the brush: the ratio at which size, spacing, tufting and taper are judged as they read on a page.
-const PAGE_PER_DIAMETER: f32 = 10.0;
+/// Page width in brush diameters for the scaled set, so the stroke is always this many brush widths
+/// long: the ratio at which size, spacing, tufting and taper are judged as they read on a page.
+const PAGE_DIAMETERS_ACROSS: f32 = 10.0;
+/// Widest page the scaled set paints on, so a preset with an enormous diameter cannot add a
+/// multi-megabyte golden.
+const MAX_PAGE_W: f32 = 1024.0;
+
+/// One rendered golden: the page it was painted on and its RGBA pixels.
+type Painting = (u32, u32, Vec<u8>);
+
+/// A way of painting the goldens, with a name for the page it paints on so a failure says which.
+type Painter = (&'static str, fn(BrushSettings) -> Painting);
 
 fn golden_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -40,6 +50,19 @@ fn golden_dir() -> PathBuf {
 /// The set that judges each brush at a fixed brush-to-page ratio.
 fn scaled_golden_dir() -> PathBuf {
     golden_dir().join("scaled")
+}
+
+/// The `.png` names in a golden folder, whatever order the filesystem lists them.
+fn golden_names(dir: &Path) -> Vec<String> {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.ends_with(".png"))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn slug(name: &str) -> String {
@@ -64,9 +87,9 @@ fn slug(name: &str) -> String {
     }
 }
 
-/// One stroke with a bend across a fixed page, so size, hardness, texture, roundness, spacing and
+/// One stroke with a bend across the fixed page, so size, hardness, texture, roundness, spacing and
 /// wet pickup all reach the image.
-fn render(settings: BrushSettings) -> Vec<u8> {
+fn render(settings: BrushSettings) -> Painting {
     let mut doc = CanvasDoc::new_blank("Golden", GOLDEN_W, GOLDEN_H, Some(ColorRgba8::WHITE));
     if let Some(mut session) =
         StrokeSession::begin(&mut doc, (10.0, 66.0), StrokeMode::Brush(INK), settings)
@@ -76,18 +99,25 @@ fn render(settings: BrushSettings) -> Vec<u8> {
         session.continue_to(&mut doc, (GOLDEN_W as f32 - 10.0, 40.0));
         session.finish(&mut doc);
     }
-    doc.export_flattened_rgba8()
+    (GOLDEN_W, GOLDEN_H, doc.export_flattened_rgba8())
 }
 
 /// The page the scaled set paints a brush on: ten diameters wide, three quarters as tall.
+///
+/// The page is capped at [`MAX_PAGE_W`] square-ish, so the fixed brush-to-page ratio holds exactly
+/// for every brush up to a diameter of `MAX_PAGE_W / PAGE_DIAMETERS_ACROSS` (102 px today). Past that
+/// the page stops growing while the brush does not: the brush covers more than a tenth of the page
+/// and its golden becomes a closer view rather than a same-scale one. The cap keeps the set's size
+/// bounded, which is the trade here, and no current preset comes near it: the widest is 64 px and
+/// gets its full 640x480 page.
 fn scaled_page(settings: BrushSettings) -> (u32, u32) {
-    let width = (settings.diameter * PAGE_PER_DIAMETER).round().max(64.0);
-    let height = (width * 0.75).round().max(48.0);
-    (width as u32, height as u32)
+    let width = (settings.diameter * PAGE_DIAMETERS_ACROSS).clamp(64.0, MAX_PAGE_W);
+    let height = (width * 0.75).max(48.0);
+    (width.round() as u32, height.round() as u32)
 }
 
 /// The same bend as the fixed page, laid out as fractions of the page the ratio gives.
-fn render_scaled(settings: BrushSettings) -> Vec<u8> {
+fn render_scaled(settings: BrushSettings) -> Painting {
     let (w, h) = scaled_page(settings);
     let mut doc = CanvasDoc::new_blank("Scaled", w, h, Some(ColorRgba8::WHITE));
     let (fw, fh) = (w as f32, h as f32);
@@ -105,7 +135,7 @@ fn render_scaled(settings: BrushSettings) -> Vec<u8> {
         }
         session.finish(&mut doc);
     }
-    doc.export_flattened_rgba8()
+    (w, h, doc.export_flattened_rgba8())
 }
 
 /// Pixels differing by more than [`TOLERANCE`] on any channel, and the largest difference seen.
@@ -129,22 +159,18 @@ fn difference(expected: &[u8], actual: &[u8]) -> (usize, u8) {
     (mismatched, worst)
 }
 
-/// Compares every case against its golden in `dir`, painting it with `render` and checking the
-/// decoded image is the size `page` says it should be.
-fn check(
-    cases: &[(&str, BrushSettings)],
-    dir: std::path::PathBuf,
-    render: fn(BrushSettings) -> Vec<u8>,
-    page: fn(BrushSettings) -> (u32, u32),
-) {
+/// Compares every house brush against its golden in `dir`, painting it with `paint` and checking
+/// the stored image is the page that painter reports.
+fn check(dir: PathBuf, paint: fn(BrushSettings) -> Painting) {
     let update = std::env::var_os("UPDATE_GOLDENS").is_some();
     if update {
         fs::create_dir_all(&dir).expect("golden folder should be creatable");
     }
 
     let mut failures = Vec::new();
-    for (name, settings) in cases {
-        let rendered = render(*settings);
+    for preset in BUILTIN_BRUSH_PRESETS {
+        let name = preset.name;
+        let (w, h, rendered) = paint(preset.settings);
         assert!(
             rendered
                 .as_chunks::<4>()
@@ -154,7 +180,6 @@ fn check(
             "{name} painted nothing"
         );
 
-        let (w, h) = page(*settings);
         let path = dir.join(format!("{}.png", slug(name)));
         if update {
             let bytes = encode_png_rgba8(w, h, &rendered).expect("png encode");
@@ -195,20 +220,25 @@ fn check(
 
 #[test]
 fn every_builtin_brush_matches_its_golden() {
-    let cases: Vec<(&str, BrushSettings)> = BUILTIN_BRUSH_PRESETS
-        .iter()
-        .map(|preset| (preset.name, preset.settings))
-        .collect();
-    check(&cases, golden_dir(), render, |_| (GOLDEN_W, GOLDEN_H));
+    check(golden_dir(), render);
+}
+
+#[test]
+fn the_scaled_page_is_capped() {
+    let page = |diameter: f32| {
+        scaled_page(BrushSettings {
+            diameter,
+            ..BrushSettings::DEFAULT_INIT
+        })
+    };
+    assert_eq!(page(46.0), (460, 345));
+    assert_eq!(page(200.0), (1024, 768));
+    assert_eq!(page(4.0), (64, 48));
 }
 
 #[test]
 fn every_builtin_brush_matches_its_scaled_golden() {
-    let cases: Vec<(&str, BrushSettings)> = BUILTIN_BRUSH_PRESETS
-        .iter()
-        .map(|preset| (preset.name, preset.settings))
-        .collect();
-    check(&cases, scaled_golden_dir(), render_scaled, scaled_page);
+    check(scaled_golden_dir(), render_scaled);
 }
 
 #[test]
@@ -224,17 +254,8 @@ fn the_golden_folder_matches_the_brush_names() {
     expected.sort();
 
     for dir in [golden_dir(), scaled_golden_dir()] {
-        let mut found: Vec<String> = fs::read_dir(&dir)
-            .map(|entries| {
-                entries
-                    .flatten()
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                    .filter(|name| name.ends_with(".png"))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut found = golden_names(&dir);
         found.sort();
-
         assert_eq!(
             found,
             expected,
@@ -246,18 +267,15 @@ fn the_golden_folder_matches_the_brush_names() {
 
 #[test]
 fn rendering_a_brush_twice_is_identical() {
+    let painters: [Painter; 2] = [("fixed page", render), ("scaled page", render_scaled)];
     for preset in BUILTIN_BRUSH_PRESETS {
-        assert_eq!(
-            render(preset.settings),
-            render(preset.settings),
-            "{} should render deterministically",
-            preset.name
-        );
-        assert_eq!(
-            render_scaled(preset.settings),
-            render_scaled(preset.settings),
-            "{} should render deterministically at the scaled size",
-            preset.name
-        );
+        for (label, paint) in painters {
+            assert_eq!(
+                paint(preset.settings),
+                paint(preset.settings),
+                "{} should render deterministically on the {label}",
+                preset.name
+            );
+        }
     }
 }
