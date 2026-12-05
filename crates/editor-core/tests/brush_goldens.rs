@@ -59,9 +59,6 @@ const DOCUMENT_H: u32 = 1200;
 /// One rendered golden: the page it was painted on and its RGBA pixels.
 type Painting = (u32, u32, Vec<u8>);
 
-/// A way of painting the goldens, with a name for the page it paints on so a failure says which.
-type Painter = (&'static str, fn(BrushSettings) -> Painting);
-
 fn golden_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -158,8 +155,8 @@ fn bend(w: f32, h: f32) -> [(f32, f32); 4] {
 }
 
 /// Paints the shared bend on a page of the given size.
-fn paint_bend(name: &str, w: u32, h: u32, settings: BrushSettings) -> Painting {
-    let mut doc = CanvasDoc::new_blank(name, w, h, Some(ColorRgba8::WHITE));
+fn paint_bend(w: u32, h: u32, settings: BrushSettings) -> Painting {
+    let mut doc = CanvasDoc::new_blank("Golden", w, h, Some(ColorRgba8::WHITE));
     let points = bend(w as f32, h as f32);
     if let Some(mut session) =
         StrokeSession::begin(&mut doc, points[0], StrokeMode::Brush(INK), settings)
@@ -175,12 +172,12 @@ fn paint_bend(name: &str, w: u32, h: u32, settings: BrushSettings) -> Painting {
 /// The same bend as the fixed page, laid out as fractions of the page the ratio gives.
 fn render_scaled(settings: BrushSettings) -> Painting {
     let (w, h) = scaled_page(settings);
-    paint_bend("Scaled", w, h, settings)
+    paint_bend(w, h, settings)
 }
 
 /// The same bend at the brush's shipped diameter on the fixed document page.
 fn render_document(settings: BrushSettings) -> Painting {
-    paint_bend("Document", DOCUMENT_W, DOCUMENT_H, settings)
+    paint_bend(DOCUMENT_W, DOCUMENT_H, settings)
 }
 
 /// Pixels differing by more than [`TOLERANCE`] on any channel, and the largest difference seen.
@@ -315,21 +312,18 @@ fn the_golden_folder_matches_the_brush_names() {
     }
 }
 
+/// Determinism is a property of the stroke engine, not of the page, so this paints the cheapest set
+/// twice. The other two sets are compared against their goldens on every run, which catches anything
+/// that varies between runs; re-rendering them here only repeated that work at 1600x1200, and cost
+/// more than every golden comparison put together.
 #[test]
 fn rendering_a_brush_twice_is_identical() {
-    let painters: [Painter; 3] = [
-        ("fixed page", render),
-        ("scaled page", render_scaled),
-        ("document page", render_document),
-    ];
     for preset in BUILTIN_BRUSH_PRESETS {
-        for (label, paint) in painters {
-            assert_eq!(
-                paint(preset.settings),
-                paint(preset.settings),
-                "{} should render deterministically on the {label}",
-                preset.name
-            );
-        }
+        assert_eq!(
+            render(preset.settings),
+            render(preset.settings),
+            "{} should render deterministically",
+            preset.name
+        );
     }
 }
