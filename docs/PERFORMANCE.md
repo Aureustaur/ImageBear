@@ -65,6 +65,12 @@ The same harness, diameter 48, 12 hairs, spacing 0.06, on the same machine and p
 | 2 | 0.149 | 1.360 | 1.421 | 2.366 | 15.930 | 816.2 | 0.142 | 0.228 | 0.047 |
 | 3 | 0.112 | 0.917 | 0.914 | 1.861 | 2.849 | 550.5 | 0.105 | 0.171 | 0.093 |
 
+These rows measured a Bristle tip whose dab only painted half its pixels: the arm multiplied the
+alpha by a signed across-hair coordinate, so everything on one side of the hair axis came out
+negative and was clamped away. The rows below, taken after that was fixed, describe the brush as it
+now ships. The old ones are kept because they were a real measurement of the old code, not because
+they are comparable.
+
 The charcoal baseline was re-measured in the same session for comparison: per sample mean 0.267 and
 0.282 ms, stroke total 160.3 and 169.5 ms, which is inside the recorded spread, so the two sets are
 comparable. The fur numbers are noisier than the charcoal ones: the second run is about 45 percent
@@ -72,8 +78,36 @@ above the other two, mostly a single 15.9 ms maximum that no other run shows, so
 0.9 to 1.4 ms rather than a single figure. The idle-sample figure moved between runs for the same
 reason (0.032 to 0.093 ms).
 
+## Wide fur brush, after the falloff fix
+
+Same harness and same brush, on the code that paints a whole dab. Three runs on the same machine.
+All times in milliseconds.
+
+| run | first dab | per sample mean | p50 | p95 | max | stroke total | per dab mean | per dab p95 | idle sample mean |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 0.159 | 1.212 | 1.251 | 2.262 | 4.025 | 727.5 | 0.155 | 0.296 | 0.059 |
+| 2 | 0.207 | 1.459 | 1.430 | 2.760 | 5.367 | 875.6 | 0.189 | 0.301 | 0.065 |
+| 3 | 0.120 | 1.225 | 1.208 | 2.405 | 3.847 | 734.8 | 0.130 | 0.233 | 0.045 |
+
+The charcoal baseline re-measured in the same session: per sample mean 0.292, 0.336 and 0.299 ms,
+stroke totals 174.9, 201.7 and 179.2 ms, so this machine is running where it ran before and the sets
+are comparable.
+
+What the fix cost: a sample went from 0.9-1.4 ms to 1.2-1.5 ms, a dab from about 0.11 ms to
+0.13-0.19 ms, and the stroke from about 550-820 ms to 730-880 ms. Painting the second half of every
+dab is real work: those pixels now carry alpha, so they go through the blend and the accumulation
+instead of being clamped to nothing. The wide fur brush is about four times the cost of the charcoal
+brush per sample rather than three and a half, and it still absorbs 685 to 825 samples per second,
+four to five times what a pen reports, with a p95 of 2.3-2.8 ms inside a 16.7 ms frame.
+
+The shape of the cost has not changed, so the earlier reading still applies: two dabs per sample from
+spacing 0.06, and a per-pixel hair hash on top, with spacing the dial to turn.
+
 ## Reading it
 
+- These bullets read the two baseline sets above. The fur numbers in them are superseded by the
+  section above this one, which measures the brush after the falloff fix; where the two disagree,
+  the newer section is the one to believe.
 - One sample at 0.24 to 0.31 ms sits well inside a 16.7 ms frame at 60 Hz. The app's compositing
   and texture upload are separate costs this measurement does not include.
 - At the mean, the engine absorbs 3,200 to 4,200 samples per second, several times what a tablet
