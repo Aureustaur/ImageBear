@@ -35,6 +35,6 @@ modules:
       - LICENSE
     sources:
       - type: archive
-        url: https://github.com/morganlowe/ImageBear/archive/refs/tags/v2.0.4.tar.gz
-        sha256: c6d359de383439ae6b7d29bd3c70f49d1d0e9956c112c1648161df38488813c0
+        url: https://github.com/morganlowe/ImageBear/archive/refs/tags/v2.0.5.tar.gz
+        sha256: 4cf5eac7aa6afb6c530121dc493487d967e80556120af737ff291b733de5b36f
       - cargo-sources.json
