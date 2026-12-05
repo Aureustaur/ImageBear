@@ -9,7 +9,7 @@ name = "photobear"
 path = "src/main.rs"
 
 [dependencies]
-editor-core = { package = "photobear-editor-core", path = "../editor-core", version = "=1.2.1" }
+editor-core = { package = "photobear-editor-core", path = "../editor-core", version = "=1.2.2" }
 eframe.workspace = true
 egui.workspace = true
 winit.workspace = true

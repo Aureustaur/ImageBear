@@ -5,6 +5,13 @@ All notable changes to **PhotoBear** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-05
+
+### Fixed
+
+- Fixed the Windows installer build by using Inno Setup's `AppSupportURL` directive instead of the unsupported `SupportURL` name.
+- Rebuilt the 1.2.1 release as 1.2.2 because the 1.2.1 desktop archives were never published.
+
 ## [1.2.1] - 2026-12-04
 
 ### Changed
@@ -102,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only by design: no generative AI, cloud APIs, accounts, telemetry, or network client.
 - File parsers, RPSD archive extraction, recovery snapshots, and atomic save paths are the primary security surfaces. See [SECURITY.md](SECURITY.md).
 
+[1.2.2]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.2
 [1.2.1]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.1
 [1.2.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.2.0
 [1.1.0]: https://github.com/morganlowe/PhotoBear/releases/tag/v1.1.0
