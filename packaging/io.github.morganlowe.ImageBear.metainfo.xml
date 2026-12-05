@@ -41,6 +41,17 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.6" date="2026-12-05">
+      <description>
+        <p>
+          Fixed bristle tips discarding the dab's radial falloff, so a fur dab
+          paints its whole tip and hardness grades the edge instead of being
+          ignored. Retuned four fur presets for the ink the fix added, widened
+          Fluff and Long Fur, and gave Cross Hatch its own tip. Adds bristle
+          behaviour tests and documents all twenty presets.
+        </p>
+      </description>
+    </release>
     <release version="2.0.5" date="2026-12-05">
       <description>
         <p>
