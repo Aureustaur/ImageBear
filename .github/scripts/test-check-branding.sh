@@ -69,7 +69,9 @@ mkdir -p \
   "$tmp/bad-legacy" \
   "$tmp/bad-legacy-file" \
   "$tmp/bad-legacy-readme" \
+  "$tmp/bad-legacy-readme-crlf" \
   "$tmp/bad-legacy-markers" \
+  "$tmp/good-legacy-crlf" \
   "$tmp/good-deb/DEBIAN" \
   "$tmp/good-deb/usr/share/doc/imagebear-branding-test"
 printf 'MimeType=image/png;application/x-imagebear;application/x-%s;\n' "$legacy" \
@@ -78,10 +80,14 @@ printf '%s\n' \
   '<!-- legacy names:start -->' \
   "ImageBear is the new name for ${legacy}." \
   '<!-- legacy names:end -->' > "$tmp/good-legacy/README.md"
+printf '<!-- legacy names:start -->\r\nImageBear is the new name for %s.\r\n<!-- legacy names:end -->\r\n' \
+  "$legacy" > "$tmp/good-legacy-crlf/README.md"
 printf '%s\n' \
   '<!-- legacy names:start -->' \
   '<!-- legacy names:end -->' \
   "${legacy} is an unlisted name here." > "$tmp/bad-legacy-readme/README.md"
+printf '<!-- legacy names:start -->\r\n<!-- legacy names:end -->\r\n%s is an unlisted name here.\r\n' \
+  "$legacy" > "$tmp/bad-legacy-readme-crlf/README.md"
 printf '%s\n' \
   '<!-- legacy names:start -->' \
   "$legacy" > "$tmp/bad-legacy-markers/README.md"
@@ -108,7 +114,9 @@ tar -C "$tmp/bad-legacy" -czf "$tmp/bad-legacy.tar.gz" .
 tar -C "$tmp/bad-legacy-file" -czf "$tmp/bad-legacy-file.tar.gz" .
 tar -C "$tmp/bad-legacy-mixed" -czf "$tmp/bad-legacy-mixed.tar.gz" .
 tar -C "$tmp/bad-legacy-readme" -czf "$tmp/bad-legacy-readme.tar.gz" .
+tar -C "$tmp/bad-legacy-readme-crlf" -czf "$tmp/bad-legacy-readme-crlf.tar.gz" .
 tar -C "$tmp/bad-legacy-markers" -czf "$tmp/bad-legacy-markers.tar.gz" .
+tar -C "$tmp/good-legacy-crlf" -czf "$tmp/good-legacy-crlf.tar.gz" .
 dpkg-deb --build --root-owner-group "$tmp/good-deb" "$tmp/good.deb" >/dev/null
 
 tar -C "$tmp/good" -czf "$tmp/good.tar.gz" .
@@ -123,11 +131,13 @@ expect_failure "$tmp/bad.zip" "zip"
 expect_failure "$tmp/bad.deb" "deb"
 expect_failure "$tmp/bad-deb-legacy.deb" "a broad Debian control line"
 expect_pass "$tmp/good-legacy.tar.gz"
+expect_pass "$tmp/good-legacy-crlf.tar.gz"
 expect_pass "$tmp/good.deb"
 expect_failure "$tmp/bad-legacy.tar.gz" "an unlisted legacy leftover"
 expect_failure "$tmp/bad-legacy-file.tar.gz" "a legacy alias in an unlisted file"
 expect_failure "$tmp/bad-legacy-mixed.tar.gz" "an allowed alias hiding a second mention"
 expect_failure "$tmp/bad-legacy-readme.tar.gz" "a legacy alias outside the documented block"
+expect_failure "$tmp/bad-legacy-readme-crlf.tar.gz" "a legacy alias outside a CRLF documented block"
 expect_failure "$tmp/bad-legacy-markers.tar.gz" "an unbalanced legacy name marker"
 
 printf 'Branding archive test passed for tar, zip, and deb, including legacy aliases.\n'

@@ -96,8 +96,18 @@ check_doc_markers() {
   local starts ends
 
   is_marker_file "$name" || return 0
-  starts="$(grep -Fxc "$legacy_marker_start" -- "$file" || true)"
-  ends="$(grep -Fxc "$legacy_marker_end" -- "$file" || true)"
+  # Windows checkouts and archives can carry CRLF line endings. Ignore the
+  # carriage return so the same markers work in every packaged archive.
+  starts="$(awk -v marker="$legacy_marker_start" '
+    { sub(/\r$/, "") }
+    $0 == marker { count++ }
+    END { print count + 0 }
+  ' "$file")"
+  ends="$(awk -v marker="$legacy_marker_end" '
+    { sub(/\r$/, "") }
+    $0 == marker { count++ }
+    END { print count + 0 }
+  ' "$file")"
   if [ "$starts" -ne "$ends" ]; then
     fail "unbalanced legacy name markers in $name"
     return 1
@@ -124,6 +134,7 @@ is_inside_marker_block() {
   local allowed
 
   allowed="$(awk -v start="$legacy_marker_start" -v end="$legacy_marker_end" '
+    { sub(/\r$/, "") }
     $0 == start { inside = 1; next }
     $0 == end { inside = 0; next }
     inside { print NR }

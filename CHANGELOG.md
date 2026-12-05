@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-05
+
+### Fixed
+
+- The branding gate now recognizes legacy-name marker blocks in packaged README files
+  checked out with CRLF line endings. Windows archives are accepted, while a legacy
+  alias outside the documented block still fails.
+
 ## [2.0.2] - 2026-12-05
 
 ### Added
