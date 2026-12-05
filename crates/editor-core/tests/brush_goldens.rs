@@ -2,12 +2,15 @@
 //! and the pixels must match the checked-in images. A change to the stroke engine or to a preset
 //! that alters what a brush lays down fails here instead of quietly changing every painting.
 //!
-//! Two sets are kept. `brushes/` paints every brush into 128x96, which is quick and catches most
+//! Three sets are kept. `brushes/` paints every brush into 128x96, which is quick and catches most
 //! engine changes. `brushes/scaled/` gives each brush a page sized from its own diameter, so the
 //! brush covers the same fraction of the page whatever its width: a 46 px brush is judged on a
 //! 460 px page rather than filling a fifth of a 128 px one, where its hairs cross the stroke at a
 //! steep angle and the golden flatters or slanders it depending on size. That page is capped, which
 //! only matters for a brush wider than a tenth of [`MAX_PAGE_W`]; see [`scaled_page`].
+//! `brushes/document/` paints every brush at its shipped diameter on one fixed 1600x1200 page, so a
+//! full-width fur brush and a hair-thin liner appear at the size they would on a real canvas: the
+//! scaled set can say a brush is intact, but only this one can say it reads.
 //!
 //! Regenerate deliberately with
 //! `UPDATE_GOLDENS=1 cargo test -p imagebear-editor-core --test brush_goldens`.
@@ -38,12 +41,20 @@ const TOLERANCE: u8 = 2;
 /// A realistic canvas ratio is thirty to forty diameters, a 40 px brush on a 1600 px page, and it
 /// would cost nine to sixteen times the pixels for a page the brush has already been judged on:
 /// more stroke, not more information about the brush. It would also fight the cap below, turning
-/// every wide preset into a page at the limit. Painting at document scale is worth its own set
-/// if it is ever wanted; this one answers "does the brush still look like this?".
+/// every wide preset into a page at the limit. This set answers "does the brush still look like
+/// this?"; how it reads on a document belongs to [`DOCUMENT_W`] and its own set.
 const PAGE_DIAMETERS_ACROSS: f32 = 10.0;
 /// Widest page the scaled set paints on, so a preset with an enormous diameter cannot add a
 /// multi-megabyte golden.
 const MAX_PAGE_W: f32 = 1024.0;
+/// The one page the document set paints every brush on, at whatever diameter it ships with.
+///
+/// 1600 px is a page a painter actually works on, and it is thirty-five diameters for a 46 px brush
+/// and twenty-five for the widest preset, so every brush meets the canvas at document scale. The
+/// page does not depend on the brush: that is the point of the set, and it is why the same bend
+/// covers a different fraction of it for each brush.
+const DOCUMENT_W: u32 = 1600;
+const DOCUMENT_H: u32 = 1200;
 
 /// One rendered golden: the page it was painted on and its RGBA pixels.
 type Painting = (u32, u32, Vec<u8>);
@@ -61,6 +72,11 @@ fn golden_dir() -> PathBuf {
 /// The set that judges each brush at a fixed brush-to-page ratio.
 fn scaled_golden_dir() -> PathBuf {
     golden_dir().join("scaled")
+}
+
+/// The set that paints each brush at its shipped diameter on one document-sized page.
+fn document_golden_dir() -> PathBuf {
+    golden_dir().join("document")
 }
 
 /// The `.png` names in a golden folder, whatever order the filesystem lists them.
@@ -130,17 +146,21 @@ fn scaled_page(settings: BrushSettings) -> (u32, u32) {
     (width.round() as u32, height.round() as u32)
 }
 
-/// The same bend as the fixed page, laid out as fractions of the page the ratio gives.
-fn render_scaled(settings: BrushSettings) -> Painting {
-    let (w, h) = scaled_page(settings);
-    let mut doc = CanvasDoc::new_blank("Scaled", w, h, Some(ColorRgba8::WHITE));
-    let (fw, fh) = (w as f32, h as f32);
-    let points = [
-        (fw * 0.08, fh * 0.69),
-        (fw * 0.31, fh * 0.25),
-        (fw * 0.55, fh * 0.69),
-        (fw * 0.92, fh * 0.42),
-    ];
+/// The bend the ratio and document sets share, laid out as fractions of whatever page it gets, so
+/// the two sets differ only in page size and never in where the stroke goes.
+fn bend(w: f32, h: f32) -> [(f32, f32); 4] {
+    [
+        (w * 0.08, h * 0.69),
+        (w * 0.31, h * 0.25),
+        (w * 0.55, h * 0.69),
+        (w * 0.92, h * 0.42),
+    ]
+}
+
+/// Paints the shared bend on a page of the given size.
+fn paint_bend(name: &str, w: u32, h: u32, settings: BrushSettings) -> Painting {
+    let mut doc = CanvasDoc::new_blank(name, w, h, Some(ColorRgba8::WHITE));
+    let points = bend(w as f32, h as f32);
     if let Some(mut session) =
         StrokeSession::begin(&mut doc, points[0], StrokeMode::Brush(INK), settings)
     {
@@ -150,6 +170,17 @@ fn render_scaled(settings: BrushSettings) -> Painting {
         session.finish(&mut doc);
     }
     (w, h, doc.export_flattened_rgba8())
+}
+
+/// The same bend as the fixed page, laid out as fractions of the page the ratio gives.
+fn render_scaled(settings: BrushSettings) -> Painting {
+    let (w, h) = scaled_page(settings);
+    paint_bend("Scaled", w, h, settings)
+}
+
+/// The same bend at the brush's shipped diameter on the fixed document page.
+fn render_document(settings: BrushSettings) -> Painting {
+    paint_bend("Document", DOCUMENT_W, DOCUMENT_H, settings)
 }
 
 /// Pixels differing by more than [`TOLERANCE`] on any channel, and the largest difference seen.
@@ -256,6 +287,11 @@ fn every_builtin_brush_matches_its_scaled_golden() {
 }
 
 #[test]
+fn every_builtin_brush_matches_its_document_golden() {
+    check(document_golden_dir(), render_document);
+}
+
+#[test]
 fn the_golden_folder_matches_the_brush_names() {
     // The update pass writes the folder while the other tests run, so it is not checked then.
     if std::env::var_os("UPDATE_GOLDENS").is_some() {
@@ -267,7 +303,7 @@ fn the_golden_folder_matches_the_brush_names() {
         .collect();
     expected.sort();
 
-    for dir in [golden_dir(), scaled_golden_dir()] {
+    for dir in [golden_dir(), scaled_golden_dir(), document_golden_dir()] {
         let mut found = golden_names(&dir);
         found.sort();
         assert_eq!(
@@ -281,7 +317,11 @@ fn the_golden_folder_matches_the_brush_names() {
 
 #[test]
 fn rendering_a_brush_twice_is_identical() {
-    let painters: [Painter; 2] = [("fixed page", render), ("scaled page", render_scaled)];
+    let painters: [Painter; 3] = [
+        ("fixed page", render),
+        ("scaled page", render_scaled),
+        ("document page", render_document),
+    ];
     for preset in BUILTIN_BRUSH_PRESETS {
         for (label, paint) in painters {
             assert_eq!(
