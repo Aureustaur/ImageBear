@@ -72,6 +72,10 @@ pub struct BrushSettings {
     pub smoothing: f32,
     /// Active painting blend mode (`Normal`, `Multiply`, `Screen`, etc.).
     pub blend_mode: BlendMode,
+    /// How much colour the brush picks up from the canvas as it travels and carries into the
+    /// paint (`0.0` = pure brush colour, `1.0` = the paint is mostly what it just crossed).
+    #[serde(default)]
+    pub wet_mix: f32,
 }
 
 impl BrushSettings {
@@ -88,6 +92,7 @@ impl BrushSettings {
         texture_strength: 0.0,
         smoothing: 0.0,
         blend_mode: BlendMode::Normal,
+        wet_mix: 0.0,
     };
 
     /// The values the stroke engine can safely use, whatever the caller supplied: the options bar,
@@ -108,6 +113,7 @@ impl BrushSettings {
             scatter: clamp_finite(self.scatter, 0.0, 1.0, 0.0),
             texture_strength: clamp_finite(self.texture_strength, 0.0, 1.0, 0.0),
             smoothing: clamp_finite(self.smoothing, 0.0, 0.92, 0.0),
+            wet_mix: clamp_finite(self.wet_mix, 0.0, 1.0, 0.0),
             ..self
         }
     }
@@ -252,6 +258,19 @@ pub const BUILTIN_BRUSH_PRESETS: &[BrushPreset] = &[
             flow: 0.45,
             tip_shape: BrushTipShape::WetEdge,
             spacing: 0.14,
+            ..BrushSettings::DEFAULT_INIT
+        },
+    },
+    BrushPreset {
+        name: "Wet Blend",
+        category: "Wet Media",
+        settings: BrushSettings {
+            diameter: 42.0,
+            hardness: 0.35,
+            opacity: 0.85,
+            flow: 0.55,
+            spacing: 0.10,
+            wet_mix: 0.6,
             ..BrushSettings::DEFAULT_INIT
         },
     },
@@ -617,6 +636,8 @@ pub struct StrokeSession {
     texture_strength: f32,
     smoothing: f32,
     blend_mode: BlendMode,
+    wet_mix: f32,
+    wet_paint: ColorF32,
     pressure: f32,
     pressure_settings: PressureSettings,
     background_target: ColorRgba8,
@@ -710,6 +731,8 @@ impl StrokeSession {
             texture_strength: settings.texture_strength,
             smoothing: settings.smoothing,
             blend_mode: settings.blend_mode,
+            wet_mix: settings.wet_mix,
+            wet_paint: ColorF32::TRANSPARENT,
             pressure,
             pressure_settings,
             background_target,
@@ -959,6 +982,9 @@ impl StrokeSession {
             _ => None,
         };
         let pressure_alpha = self.pressure_alpha();
+        // A wet brush carries the colour it crosses: each dab picks up what lies under it and
+        // lays down a mix of that and the brush colour, so a stroke blends as it travels.
+        let wet_paint = self.wet_dab_color(doc, cx, cy);
 
         let layer_rect = PixelRect::new(
             dab_doc.x - offset_x,
@@ -1093,7 +1119,7 @@ impl StrokeSession {
                                 if lock_alpha && orig.a <= 0.0 {
                                     continue;
                                 }
-                                let cf = color.to_f32();
+                                let cf = wet_paint.unwrap_or_else(|| color.to_f32());
                                 let src = ColorF32::new(cf.r, cf.g, cf.b, effective * cf.a);
                                 let mut blended = blend_pixel_at(
                                     orig,
@@ -1142,6 +1168,59 @@ impl StrokeSession {
 
         doc.dirty.mark_rect(dab_doc);
         self.dirty_bounds = self.dirty_bounds.union(dab_doc);
+    }
+
+    /// The colour this dab lays down once wet-blend pickup is applied. Modes that are not
+    /// painting return `None`, and so does a dry brush, which then paints exactly as before.
+    fn wet_dab_color(&mut self, doc: &CanvasDoc, cx: f32, cy: f32) -> Option<ColorF32> {
+        let StrokeMode::Brush(color) = self.mode else {
+            return None;
+        };
+        if self.wet_mix <= 0.0 {
+            return None;
+        }
+
+        let mut paint = color.to_f32();
+        if self.wet_paint.a <= 0.0 {
+            self.wet_paint = paint;
+        }
+
+        if let Some(picked) = self.paint_under(doc, cx, cy).filter(|p| p.a > 0.0) {
+            // Pick up the canvas colour, so the carried paint drifts toward what the stroke
+            // crosses while still keeping some of where it has been.
+            let k = (self.wet_mix * picked.a * 0.5).clamp(0.0, 1.0);
+            self.wet_paint.r += (picked.r - self.wet_paint.r) * k;
+            self.wet_paint.g += (picked.g - self.wet_paint.g) * k;
+            self.wet_paint.b += (picked.b - self.wet_paint.b) * k;
+        }
+
+        let mix = self.wet_mix;
+        paint.r += (self.wet_paint.r - paint.r) * mix;
+        paint.g += (self.wet_paint.g - paint.g) * mix;
+        paint.b += (self.wet_paint.b - paint.b) * mix;
+        Some(paint)
+    }
+
+    /// The layer colour at the dab centre, or `None` where the dab lies off the canvas. It reads
+    /// the pre-stroke snapshot where one exists, so a stroke carries what it crossed instead of
+    /// picking its own paint back up and drying out.
+    fn paint_under(&self, doc: &CanvasDoc, cx: f32, cy: f32) -> Option<ColorF32> {
+        if cx < 0.0 || cy < 0.0 || cx >= doc.width as f32 || cy >= doc.height as f32 {
+            return None;
+        }
+        let raster = doc.layer(self.layer_id)?.as_raster()?;
+        let lx = cx.floor() as i32 - raster.offset_x;
+        let ly = cy.floor() as i32 - raster.offset_y;
+        let color = match self.before_tiles.get(&TileCoord::from_pixel(lx, ly)) {
+            Some(tile) => tile.as_ref().map_or(ColorRgba8::TRANSPARENT, |t| {
+                t.get_pixel(
+                    lx.rem_euclid(TILE_SIZE as i32) as u32,
+                    ly.rem_euclid(TILE_SIZE as i32) as u32,
+                )
+            }),
+            None => raster.tiles.get_pixel(lx, ly),
+        };
+        Some(color.to_f32())
     }
 
     /// Finalizes the stroke, prunes empty/default tiles, and pushes an undoable diff.
@@ -1241,6 +1320,93 @@ mod tests {
         let mid_soft = dab_falloff(5.0, 10.0, 0.0);
         let mid_hard = dab_falloff(5.0, 10.0, 0.9);
         assert!(mid_hard > mid_soft);
+    }
+
+    /// Blue paint on the left, empty canvas on the right; strokes run left to right.
+    fn half_blue_doc() -> (CanvasDoc, LayerId) {
+        let mut doc = CanvasDoc::new_blank("WetBlend", 96, 32, None);
+        let layer_id = doc.active_layer_id;
+        {
+            let raster = doc.layer_mut(layer_id).unwrap().as_raster_mut().unwrap();
+            for y in 0..32 {
+                for x in 0..40 {
+                    raster
+                        .tiles
+                        .set_pixel(x, y, ColorRgba8::from_rgba(0, 0, 255, 255));
+                }
+            }
+        }
+        (doc, layer_id)
+    }
+
+    fn stroke_red_across(doc: &mut CanvasDoc, wet_mix: f32) {
+        let settings = BrushSettings {
+            diameter: 16.0,
+            hardness: 1.0,
+            spacing: 0.10,
+            wet_mix,
+            ..BrushSettings::DEFAULT_INIT
+        };
+        let mut session = StrokeSession::begin(
+            doc,
+            (8.0, 16.0),
+            StrokeMode::Brush(ColorRgba8::from_rgba(255, 0, 0, 255)),
+            settings,
+        )
+        .unwrap();
+        for x in (10..=80).step_by(2) {
+            session.continue_to(doc, (x as f32, 16.0));
+        }
+        session.finish(doc);
+    }
+
+    #[test]
+    fn a_dry_brush_lays_down_only_the_brush_colour() {
+        let (mut doc, layer_id) = half_blue_doc();
+        stroke_red_across(&mut doc, 0.0);
+
+        let raster = doc.layer(layer_id).unwrap().as_raster().unwrap();
+        assert_eq!(
+            raster.tiles.get_pixel(76, 16),
+            ColorRgba8::from_rgba(255, 0, 0, 255),
+            "a brush with no wet mix paints its own colour"
+        );
+    }
+
+    #[test]
+    fn a_wet_brush_carries_colour_it_paints_over() {
+        let (mut doc, layer_id) = half_blue_doc();
+        stroke_red_across(&mut doc, 0.7);
+
+        let raster = doc.layer(layer_id).unwrap().as_raster().unwrap();
+        let start = raster.tiles.get_pixel(14, 16);
+        let far = raster.tiles.get_pixel(76, 16);
+        assert_eq!(
+            far.a, 255,
+            "the wet brush still deposits paint, got {far:?}"
+        );
+        assert!(
+            far.b > 30,
+            "blue should be carried past the blue area, got {far:?}"
+        );
+        assert!(
+            start.r > far.r + 40,
+            "the stroke should start red and end carrying blue: start {start:?}, far {far:?}"
+        );
+    }
+
+    #[test]
+    fn a_wet_brush_on_empty_canvas_keeps_the_brush_colour() {
+        let mut doc = CanvasDoc::new_blank("WetEmpty", 64, 32, None);
+        let layer_id = doc.active_layer_id;
+        stroke_red_across(&mut doc, 1.0);
+
+        let raster = doc.layer(layer_id).unwrap().as_raster().unwrap();
+        assert_eq!(
+            raster.tiles.get_pixel(50, 16),
+            ColorRgba8::from_rgba(255, 0, 0, 255),
+            "there is no colour to pick up on an empty layer"
+        );
     }
 
     #[test]
@@ -1409,7 +1575,7 @@ mod tests {
 
     #[test]
     fn calligraphic_angle_and_chalk_presets_shape_dab() {
-        assert_eq!(BUILTIN_BRUSH_PRESETS.len(), 12);
+        assert_eq!(BUILTIN_BRUSH_PRESETS.len(), 13);
         let mut doc = CanvasDoc::new_blank("PresetTest", 64, 64, None);
         let layer_id = doc.active_layer_id;
 

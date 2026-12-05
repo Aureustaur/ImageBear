@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Wet blend brush: `BrushSettings::wet_mix` lets a stroke pick colour up from the canvas as it
+  travels and carry it into the paint, reading the pre-stroke snapshot so the brush does not
+  dry out on its own marks. A dry brush paints exactly as before, and a Wet Blend preset joins
+  the Wet Media category.
 - Documented the metadata policy: ICC profiles are preserved where supported, while XMP, EXIF, and IPTC metadata are not copied into exports.
 - Added release-page download, requirements, upgrade, verification, known-issues, metadata, license, privacy, and support sections.
 - Added a machine-readable release manifest, a CycloneDX SBOM, a published-release page contract, and a draft-first release flow.

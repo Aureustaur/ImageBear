@@ -58,7 +58,7 @@ struct ActiveGuideDrag {
 }
 
 enum ActiveToolSession {
-    Stroke(StrokeSession),
+    Stroke(Box<StrokeSession>),
     Clone(CloneSession),
     Healing(HealingSession),
     Filter(FilterBrushSession),
@@ -2230,7 +2230,7 @@ impl ViewportState {
                                 opts.pressure,
                             )?;
                             s.continue_to(doc, (dp.x, dp.y));
-                            Some(ActiveToolSession::Stroke(s))
+                            Some(ActiveToolSession::Stroke(Box::new(s)))
                         } else {
                             StrokeSession::begin_with_pressure(
                                 doc,
@@ -2240,7 +2240,7 @@ impl ViewportState {
                                 stroke_pressure,
                                 opts.pressure,
                             )
-                            .map(ActiveToolSession::Stroke)
+                            .map(|s| ActiveToolSession::Stroke(Box::new(s)))
                         }
                     },
                 );
