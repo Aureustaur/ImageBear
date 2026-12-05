@@ -34,11 +34,15 @@ upload step, and no telemetry. Open a file, edit it, save it, and keep it on you
 | Goal | Application |
 | :--- | :--- |
 | Edit images, composites, vectors, text, and animation | **ImageBear** |
+| Paint and illustrate with a SAI or Clip Studio Paint style workspace | **InkBear** |
 | Cut vinyl, make signs, or send jobs to a plotter | **CutBear** |
 | Edit a design and then cut it | Install both; save an RPSD or PSD in ImageBear, then open it in CutBear |
 
-ImageBear and CutBear are separate downloads with separate release notes. CutBear is the
-local-first cutter application and CLI at [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear).
+ImageBear, InkBear, and CutBear are separate downloads with separate release notes.
+InkBear is the painting-focused app at
+[github.com/morganlowe/InkBear](https://github.com/morganlowe/InkBear).
+CutBear is the local-first cutter application and CLI at
+[github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear).
 
 <!-- legacy names:start -->
 ## Upgrading from PhotoBear
@@ -92,7 +96,9 @@ the opposite approach:
 
 ## Related Projects
 
-ImageBear focuses on raster and vector editing. Sign-vinyl cutting is a separate project with its own releases: [CutBear](https://github.com/morganlowe/CutBear).
+ImageBear focuses on raster and vector editing. Painting and sign-vinyl cutting are separate
+projects with their own releases: [InkBear](https://github.com/morganlowe/InkBear) for painting
+and [CutBear](https://github.com/morganlowe/CutBear) for cutting.
 
 ## Supported Formats
 
@@ -155,6 +161,9 @@ Download the latest build from the [Releases page](https://github.com/morganlowe
 | Windows x86_64 | `imagebear-windows-x86_64-setup.exe` | Run the installer |
 | Windows x86_64 | `imagebear-windows-x86_64.zip` | Extract, then run `imagebear.exe` |
 | macOS Apple Silicon | `imagebear-macos-aarch64.zip` | Extract `ImageBear.app` and drag it to Applications |
+
+These archives are ImageBear builds. The painting-focused app is InkBear, with its own
+downloads at the [InkBear releases page](https://github.com/morganlowe/InkBear/releases).
 
 The macOS build is unsigned, so the first launch may require right-clicking the app and choosing
 Open. The release archives contain the desktop application. Build from source to get the headless CLI.
