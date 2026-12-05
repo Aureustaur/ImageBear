@@ -5,16 +5,6 @@ All notable changes to **PhotoBear** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.3.0] - 2026-12-05
-
-### Added
-
-- `TextLayer::outline_paths` extracts the font's true Bezier glyph outlines
-  with `SwashCache::get_outline_commands`, keeping counters as separately
-  wound subpaths. Tracking, arc warp, point or area boxing, fake-italic skew,
-  and rotation are applied in document space, so cut text no longer has to be
-  traced from rasterized pixels.
-
 ## [1.2.2] - 2026-12-05
 
 ### Fixed
