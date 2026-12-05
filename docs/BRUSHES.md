@@ -17,7 +17,31 @@ size:
 | Fluff | Soft, scattered fuzz for undercoat, plush, and broken texture. It is the airiest of the four, built to leave gaps rather than a solid band. | 64 px | 0.36 | 0.53 |
 | Cross Hatch | A thin angled line for hatching and fine texture work, where the stroke has to stay a line and the hatching does the building up. It sets its own fur dials, square instead of tufted: no curl, hairs closed into a band, long strands, and almost no taper. | 8 px | 0.33 | 0.34 |
 
-## What a retune has to check
+## The rest of the set
+
+The sixteen presets outside the fur family, in the categories the brush panel groups them by.
+Cross Hatch is a Manga brush by category and is listed above with the other Bristle tips.
+
+| preset | category | what it is for | diameter | flow | opacity |
+| :--- | :--- | :--- | ---: | ---: | ---: |
+| Hard Round | General | The everyday opaque round brush: solid coverage, crisp edge, no build-up. | 24 px | 1.00 | 1.00 |
+| Soft Round | General | Soft-edged round for shading, masking and gentle darks. | 36 px | 1.00 | 1.00 |
+| Soft Round Pressure | General | A soft round that builds under the pen instead of landing at full strength. | 28 px | 0.45 | 1.00 |
+| Airbrush Soft | General | A wide, low-flow airbrush for slow, even build-up over a large area. | 64 px | 0.20 | 0.75 |
+| Hard Mechanical | General | A crisp mechanical pencil: hard edge, tight spacing, single-strength marks. | 12 px | 1.00 | 1.00 |
+| Flat Calligraphic 45° | Calligraphy | A flat nib held at 45 degrees: broad one way, a hairline the other. | 28 px | 1.00 | 1.00 |
+| Chisel Marker | Calligraphy | A chisel-tipped marker, slightly translucent so overlaps darken into bands. | 32 px | 1.00 | 0.85 |
+| Chalk Dry Texture | Dry Media | Dry chalk: a grainy surface and coverage that breaks over the grain. | 34 px | 1.00 | 1.00 |
+| Charcoal Grain | Dry Media | Charcoal held at an angle, heavy grain, wide enough to smudge with. | 40 px | 1.00 | 1.00 |
+| Spatter Stipple | Special | Scattered stipple for spray, dust and loose texture. | 38 px | 1.00 | 1.00 |
+| Watercolor Wet Edge | Wet Media | A watercolor wash that pools darker at the rim of the stroke. | 44 px | 0.45 | 0.60 |
+| Wet Blend | Wet Media | A soft wet brush that picks up the color it crosses and carries it along. | 42 px | 0.55 | 0.85 |
+| Pixel Square (1px) | Pixel | A single-pixel square for clean pixel art. | 1 px | 1.00 | 1.00 |
+| Inking Pen | Manga | A fine, fully opaque ink line with a little smoothing to steady the hand. | 6 px | 1.00 | 1.00 |
+| Screentone | Manga | Halftone dots laid down in multiply, for manga tone. | 30 px | 0.90 | 0.85 |
+| Speed Lines | Manga | A narrow square tip with strong smoothing, for drawn-out speed lines. | 10 px | 1.00 | 1.00 |
+
+## What a fur retune has to check
 
 These four target **document-scale ink**: what the brush lays down on a real canvas, not on the
 thumbnail pages the goldens also keep. That weight is held as a number in
