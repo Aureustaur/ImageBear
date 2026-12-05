@@ -13,9 +13,9 @@ size:
 | preset | what it is for | diameter | flow | opacity |
 | :--- | :--- | ---: | ---: | ---: |
 | Fine Fur | Detail work and short strokes: strands fine enough to read at a single hair, with the coat staying separate rather than filling in. | 22 px | 0.47 | 0.47 |
-| Long Fur | Hair and mane where the strands are the subject: long dashes, a strong bow along the stroke, and a soft tip that lets the edges of the mass fray. | 76 px | 0.35 | 0.49 |
-| Fluff | Soft, scattered fuzz for undercoat, plush, and broken texture. It is the airiest of the four, built to leave gaps rather than a solid band. | 64 px | 0.39 | 0.58 |
-| Cross Hatch | A thin angled line for hatching and fine texture work, where the stroke has to stay a line and the hatching does the building up. | 8 px | 0.40 | 0.42 |
+| Long Fur | Hair and mane where the strands are the subject: long dashes, a strong bow along the stroke, and a soft tip that lets the edges of the mass fray. | 76 px | 0.32 | 0.45 |
+| Fluff | Soft, scattered fuzz for undercoat, plush, and broken texture. It is the airiest of the four, built to leave gaps rather than a solid band. | 64 px | 0.36 | 0.53 |
+| Cross Hatch | A thin angled line for hatching and fine texture work, where the stroke has to stay a line and the hatching does the building up. It sets its own fur dials, square instead of tufted: no curl, hairs closed into a band, long strands, and almost no taper. | 8 px | 0.33 | 0.34 |
 
 ## What a retune has to check
 

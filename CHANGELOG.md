@@ -32,6 +32,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Bristle hairs thin and fade over the last third of their own length instead of stopping at a
   blunt cut, so a fur strand ends as a painted hair and a hooked tip reads as a point.
+- Long Fur and Fluff raise their hardness, to 0.55 and 0.50, now that hardness shapes a Bristle tip
+  instead of being ignored: at 0.40 and 0.35 the outer third of the tip carried almost no ink and the
+  stroke's silhouette came from scatter and hair gaps rather than the brush. Fluff's band goes from
+  34 to 27 percent empty and its solid core from 3 to 6 percent.
+- Cross Hatch stops inheriting the fur defaults and sets its own: no curl, hairs closed into a solid
+  band, strand length 1.6 and taper 0.2, so a hatch line stays a line. Half of its tip was empty
+  before; it is now closer to a quarter.
+- Flow and opacity came down again on Long Fur, Fluff and Cross Hatch to hold their document-scale
+  ink, which the fur weight test pins: the three land within 0.3, 0.1 and 1.3 percent of where they
+  were.
 - Fine Fur, Long Fur, Fluff and Cross Hatch drop their flow and opacity to compensate for the
   Bristle falloff fix: that fix stopped culling half of every dab, so the presets laid down about
   twice the ink they were tuned for. Both dials scale together, keeping each brush's buildup-to-
