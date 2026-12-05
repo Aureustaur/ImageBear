@@ -288,6 +288,23 @@ fn every_builtin_brush_matches_its_document_golden() {
     check(document_golden_dir(), render_document);
 }
 
+/// The scaled page only holds its ten-diameter ratio below the cap, so a preset wider than that
+/// silently becomes a closer view instead of a same-scale one. Fail here instead, where the reason
+/// is obvious, rather than puzzling over a golden that looks zoomed in.
+#[test]
+fn no_preset_is_wider_than_the_scaled_page_can_hold() {
+    let widest = MAX_PAGE_W / PAGE_DIAMETERS_ACROSS;
+    for preset in BUILTIN_BRUSH_PRESETS {
+        assert!(
+            preset.settings.diameter <= widest,
+            "{} is {} px, past the {widest} px the scaled set can judge at {PAGE_DIAMETERS_ACROSS} \
+             diameters across; raise MAX_PAGE_W with it",
+            preset.name,
+            preset.settings.diameter
+        );
+    }
+}
+
 #[test]
 fn the_golden_folder_matches_the_brush_names() {
     // The update pass writes the folder while the other tests run, so it is not checked then.
