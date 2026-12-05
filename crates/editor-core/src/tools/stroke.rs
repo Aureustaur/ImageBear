@@ -1255,7 +1255,8 @@ impl StrokeSession {
                                         / (self.effective_diameter() * 1.2 * self.taper))
                                         .clamp(0.2, 1.0)
                                 };
-                                falloff * band
+                                falloff
+                                    * band
                                     * dash_keep
                                     * fade
                                     * (0.65 + 0.35 * clump)
