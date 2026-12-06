@@ -1993,7 +1993,8 @@ fn show_layers_pane(
                         context_cmd = Some(ContextCmd::ToggleClipping(row.id));
                         ui.close();
                     }
-                    if row.can_convert_to_smart && ui.button("Convert to Smart Object").clicked() {
+                    if row.can_convert_to_smart && ui.button("Convert to Embedded Object").clicked()
+                    {
                         context_cmd = Some(ContextCmd::ConvertToSmartObject(row.id));
                         ui.close();
                     }

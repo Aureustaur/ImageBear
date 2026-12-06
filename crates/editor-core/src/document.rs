@@ -835,7 +835,7 @@ impl CanvasDoc {
             l.kind = LayerKind::SmartObject(smart);
         }
         self.commit_tree_change(
-            format!("Convert to Smart Object ({name})"),
+            format!("Convert to Embedded Object ({name})"),
             before_layers,
             before_active,
             before_target,
@@ -3663,7 +3663,7 @@ impl CanvasDoc {
         let before = self.selection.clone();
         self.selection
             .refine(smooth, feather, contrast, shift, self.width, self.height);
-        self.commit_selection_change("Refine Edge", before);
+        self.commit_selection_change("Refine Selection", before);
         true
     }
 

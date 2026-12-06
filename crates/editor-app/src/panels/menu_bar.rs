@@ -838,7 +838,7 @@ pub fn show_menu_bar(
                 .active_layer()
                 .is_some_and(|l| l.is_raster() || l.is_vector() || l.is_text());
             if ui
-                .add_enabled(can_convert, egui::Button::new("Convert to Smart Object"))
+                .add_enabled(can_convert, egui::Button::new("Convert to Embedded Object"))
                 .clicked()
             {
                 doc.convert_to_smart_object(doc.active_layer_id);
@@ -990,7 +990,7 @@ pub fn show_menu_bar(
                 ui.close();
             }
             if ui
-                .add_enabled(has_sel, egui::Button::new("Refine Edge..."))
+                .add_enabled(has_sel, egui::Button::new("Refine Selection..."))
                 .clicked()
             {
                 action = MenuAction::ShowRefineEdgeDialog;

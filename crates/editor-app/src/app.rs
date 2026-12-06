@@ -1333,7 +1333,7 @@ impl ImageBearApp {
         let had_selection = !self.cur().doc.selection.is_empty();
         let Some(payload) = self.cur().doc.copy_selection_to_clipboard() else {
             self.status_message =
-                Some("Copy needs a raster, text, vector, or smart-object layer".to_string());
+                Some("Copy needs a raster, text, vector, or embedded-object layer".to_string());
             return;
         };
         let (width, height) = (payload.width, payload.height);
@@ -3195,7 +3195,7 @@ impl ImageBearApp {
             let mut open = self.refine_edge_open;
             let mut apply = false;
             let mut cancel = false;
-            egui::Window::new("Refine Edge")
+            egui::Window::new("Refine Selection")
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)

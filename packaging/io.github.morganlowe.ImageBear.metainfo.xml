@@ -20,7 +20,7 @@
       editor.
     </p>
     <ul>
-      <li>Layers, groups, masks, clipping masks, smart objects, and 27 blend modes.</li>
+      <li>Layers, groups, masks, clipping masks, embedded objects, and 27 blend modes.</li>
       <li>Selections, painting, retouching, adjustments, filters, and layer styles.</li>
       <li>Bezier paths, vector shapes, editable text, and frame animation.</li>
       <li>Layered PSD and RPSD projects, flattened exports, and a headless CLI.</li>

@@ -42,7 +42,7 @@ telemetry. Open a file, edit it, save it, and keep it on your machine.
 ImageBear, InkBear, and CutBear are separate downloads with separate release notes.
 InkBear is the painting-focused app at
 [github.com/morganlowe/InkBear](https://github.com/morganlowe/InkBear).
-CutBear is the local-first cutter application and CLI at
+CutBear is the completely local cutter application and CLI at
 [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear).
 
 <!-- legacy names:start -->
@@ -81,9 +81,9 @@ the opposite approach:
 
 | Area | What is included |
 | :--- | :--- |
-| **Layers** | Sparse 256 x 256 copy-on-write tiles, groups, masks, clipping masks, smart objects, lock alpha, 27 blend modes, and tile-diff undo. |
+| **Layers** | Sparse 256 x 256 copy-on-write tiles, groups, masks, clipping masks, embedded objects, lock alpha, 27 blend modes, and tile-diff undo. |
 | **Bit depth** | 8-bit and 16-bit per-channel tiles. A 16-bit PSD or RPSD keeps its full samples when saved and reopened, but compositing and every flattened export are 8-bit; see [Bit depth](#bit-depth). |
-| **Selections** | Rectangular and elliptical marquee, freehand and magnetic lasso, magic wand, color range, quick mask, feather, expand/contract, border, smooth, refine edge, and saved alpha channels. |
+| **Selections** | Rectangular and elliptical marquee, freehand and magnetic lasso, magic wand, color range, quick mask, feather, expand/contract, border, smooth, refine selection, and saved alpha channels. |
 | **Painting and retouching** | Brush, pencil, eraser, background eraser, clone stamp, spot healing, healing brush, patch tool, blur, sharpen, smudge, dodge, burn, and sponge. Right-click any brush-based tool on the canvas for a compact brush popup with preset tips, mode switching, a live tip preview, and the relevant size, hardness, opacity, flow, spacing, strength, or exposure controls. |
 | **Adjustments** | Brightness/contrast, levels, curves, exposure, vibrance, hue/saturation, color balance, black and white, invert, posterize, threshold, photo filter, gradient map, shadows/highlights, and channel mixer. Adjustments can be applied directly or kept as live adjustment layers. |
 | **Filters** | Gaussian blur, box blur, motion blur, radial blur, unsharp mask, high pass, sharpen, sharpen edges, add noise, median, reduce noise, pixelate, emboss, find edges, solarize, vignette, pinch, twirl, spherize, clouds, and difference clouds. |
