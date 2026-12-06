@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.8] - 2026-12-06
+
+### Changed
+
+- The startup update check runs at most once a day. The last attempt is stored in the settings
+  file, so opening the editor repeatedly no longer means a GitHub request on every launch.
+- A failed startup check also waits out the day instead of retrying on each launch, and a clock
+  that moves backwards holds the check back rather than repeating it.
+- Help > Check for Updates is unchanged and still checks whenever the item is used.
+
 ## [2.0.7] - 2026-12-06
 
 ### Added

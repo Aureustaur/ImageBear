@@ -102,6 +102,8 @@ pub struct Preferences {
     reopen_last_session: bool,
     /// Ask GitHub for the latest release once at startup. Off unless the user opts in.
     check_updates_on_start: bool,
+    /// Unix seconds of the last startup check, so opting in is not a request on every launch.
+    last_update_check: Option<u64>,
     /// User overrides for the rebindable command shortcuts.
     shortcuts: ShortcutSettings,
     creative: CreativeDefaults,
@@ -128,6 +130,7 @@ impl Default for Preferences {
             last_folder: None,
             reopen_last_session: false,
             check_updates_on_start: false,
+            last_update_check: None,
             shortcuts: ShortcutSettings::default(),
             creative: CreativeDefaults::default(),
             settings_revision: SETTINGS_REVISION,
@@ -352,6 +355,16 @@ impl Preferences {
         let changed = enabled != self.check_updates_on_start;
         self.check_updates_on_start = enabled;
         changed
+    }
+
+    #[inline]
+    pub fn last_update_check(&self) -> Option<u64> {
+        self.last_update_check
+    }
+
+    #[inline]
+    pub fn set_last_update_check(&mut self, unix_seconds: u64) {
+        self.last_update_check = Some(unix_seconds);
     }
 
     #[inline]
@@ -613,6 +626,9 @@ impl Preferences {
                         prefs.check_updates_on_start = enabled;
                     }
                 }
+                "last_update_check" => {
+                    prefs.last_update_check = value.trim().parse::<u64>().ok();
+                }
                 "shortcuts" => {
                     if let Ok(shortcuts) = serde_json::from_str(value) {
                         prefs.shortcuts = shortcuts;
@@ -672,6 +688,9 @@ impl Preferences {
             "reopen_last_session={}\ncheck_updates_on_start={}\n",
             self.reopen_last_session, self.check_updates_on_start
         ));
+        if let Some(last) = self.last_update_check {
+            out.push_str(&format!("last_update_check={last}\n"));
+        }
         if !self.shortcuts.is_empty()
             && let Ok(shortcuts) = serde_json::to_string(&self.shortcuts)
         {

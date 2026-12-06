@@ -42,6 +42,17 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.8" date="2026-12-06">
+      <description>
+        <p>
+          The startup update check now runs at most once a day. The last
+          attempt is stored in the settings file, so opening the editor
+          repeatedly no longer makes a GitHub request each time, and a failed
+          check waits out the day too. Help &gt; Check for Updates is
+          unchanged.
+        </p>
+      </description>
+    </release>
     <release version="2.0.7" date="2026-12-06">
       <description>
         <p>

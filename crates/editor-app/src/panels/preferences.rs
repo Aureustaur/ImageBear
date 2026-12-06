@@ -149,7 +149,7 @@ pub fn show_preferences_modal(
                     }
                     ui.label(
                         egui::RichText::new(
-                            "Off by default. The check asks GitHub for the latest release tag and sends nothing about your documents.",
+                            "Off by default. At most one check a day asks GitHub for the latest release tag, and sends nothing about your documents.",
                         )
                         .small()
                         .weak(),

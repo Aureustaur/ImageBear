@@ -15,6 +15,8 @@ use std::time::Duration;
 const HOST: &str = "api.github.com";
 const LATEST_RELEASE_PATH: &str = "/repos/morganlowe/ImageBear/releases/latest";
 const RELEASES_URL: &str = "https://github.com/morganlowe/ImageBear/releases";
+/// The startup setting asks GitHub at most this often, however many times the app is opened.
+pub const STARTUP_CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const IO_TIMEOUT: Duration = Duration::from_secs(15);
 /// A release payload is a few kilobytes; anything past this is not a release list.
@@ -62,6 +64,21 @@ impl UpdateCheck {
                 message: "The update check stopped before it finished.".to_string(),
             }),
         }
+    }
+}
+
+/// Seconds since the Unix epoch, or zero if the clock is set before it.
+pub fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+/// Whether a startup check is due, given the last one in Unix seconds.
+pub fn startup_check_due(last_check: Option<u64>, now: u64) -> bool {
+    match last_check {
+        Some(last) => now.saturating_sub(last) >= STARTUP_CHECK_INTERVAL_SECS,
+        None => true,
     }
 }
 
@@ -252,6 +269,17 @@ mod tests {
         assert!(!is_newer("2.0.6", "2.0.6"));
         assert!(!is_newer("2.0.5", "2.0.6"));
         assert!(!is_newer("nightly", "2.0.6"));
+    }
+
+    #[test]
+    fn a_startup_check_is_due_once_a_day() {
+        const DAY: u64 = STARTUP_CHECK_INTERVAL_SECS;
+        assert!(startup_check_due(None, 1_000));
+        assert!(!startup_check_due(Some(1_000), 1_000));
+        assert!(!startup_check_due(Some(1_000), 1_000 + DAY - 1));
+        assert!(startup_check_due(Some(1_000), 1_000 + DAY));
+        // A clock that moved backwards holds the check back instead of repeating it.
+        assert!(!startup_check_due(Some(2_000), 1_000));
     }
 
     #[test]

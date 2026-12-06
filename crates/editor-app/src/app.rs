@@ -44,7 +44,7 @@ use crate::theme::{
     THEME_ACCENT, THEME_BORDER, THEME_TAB_ACTIVE, THEME_TAB_INACTIVE, THEME_TEXT, THEME_TEXT_MUTED,
     ThemeBrightness, apply_theme, palette,
 };
-use crate::updates::{UpdateCheck, UpdateStatus};
+use crate::updates::{UpdateCheck, UpdateStatus, now_unix, startup_check_due};
 use crate::viewport::{TransformQuickOp, TransformRecipe, ViewportAction, ViewportState};
 
 /// Debounced preferences are written at most this long after a change, so a crash loses at most
@@ -3525,15 +3525,24 @@ impl ImageBearApp {
         }
     }
 
-    /// Runs the startup check once per session, and only when the user opted in.
+    /// Runs the startup check when the user opted in and a day has passed since the last one.
     fn consider_startup_update_check(&mut self) {
         if self.startup_update_considered {
             return;
         }
         self.startup_update_considered = true;
-        if self.preferences.check_updates_on_start() {
-            self.start_update_check(true);
+        if !self.preferences.check_updates_on_start() {
+            return;
         }
+        let now = now_unix();
+        if !startup_check_due(self.preferences.last_update_check(), now) {
+            return;
+        }
+        // Record the attempt before the request, so an unreachable GitHub waits out the day too
+        // rather than retrying on every launch.
+        self.preferences.set_last_update_check(now);
+        self.preferences.save();
+        self.start_update_check(true);
     }
 
     /// Starts a release check; `quiet` checks started at startup only speak up for a new release.
