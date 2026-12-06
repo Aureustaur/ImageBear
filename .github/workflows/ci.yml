@@ -67,3 +67,66 @@ jobs:
 
       - name: Release build
         run: cargo build --locked --release
+
+  flatpak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Flatpak tooling, runtime, and SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub \
+            https://dl.flathub.org/repo/flathub.flatpakrepo
+          manifest=packaging/flathub/io.github.morganlowe.ImageBear.local.yml
+          runtime_version=$(sed -n "s/^runtime-version: '\([^']*\)'/\1/p" "$manifest")
+          test -n "$runtime_version"
+          flatpak install --user --noninteractive -y flathub \
+            "org.freedesktop.Sdk//${runtime_version}" \
+            "org.freedesktop.Sdk.Extension.rust-stable//${runtime_version}"
+
+      # Builds the checkout with the vendored crates, so a manifest or build
+      # environment breakage (for example a wrong CARGO_HOME) shows up here
+      # instead of during a release.
+      - name: Build the Flatpak from the local manifest
+        shell: bash
+        env:
+          APP_ID: io.github.morganlowe.ImageBear
+          MANIFEST: packaging/flathub/io.github.morganlowe.ImageBear.local.yml
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/flatpak"
+          args=(--user --force-clean --install-deps-from=flathub)
+          if ! command -v rofiles-fuse >/dev/null 2>&1; then
+            args+=(--disable-rofiles-fuse)
+          fi
+          flatpak-builder "${args[@]}" \
+            --repo="$RUNNER_TEMP/flatpak/repo" \
+            --state-dir="$RUNNER_TEMP/flatpak/state" \
+            "$RUNNER_TEMP/flatpak/build" "$MANIFEST"
+          flatpak build-bundle "$RUNNER_TEMP/flatpak/repo" \
+            "$RUNNER_TEMP/flatpak/imagebear.flatpak" "$APP_ID"
+
+      - name: Verify the bundle installs at the Cargo version
+        shell: bash
+        env:
+          APP_ID: io.github.morganlowe.ImageBear
+        run: |
+          set -euo pipefail
+          flatpak install --user --noninteractive -y --reinstall \
+            "$RUNNER_TEMP/flatpak/imagebear.flatpak"
+          expected=$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)
+          installed=$(flatpak info "$APP_ID" | sed -n 's/^ *Version: //p')
+          echo "Cargo.toml version: $expected; installed Flatpak version: $installed"
+          test -n "$expected"
+          test "$installed" = "$expected"
+          files="$HOME/.local/share/flatpak/app/$APP_ID/current/active/files"
+          test -x "$files/bin/imagebear"
+          test -f "$files/share/applications/$APP_ID.desktop"
+          test -f "$files/share/metainfo/$APP_ID.metainfo.xml"
+          test -f "$files/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+          test -f "$files/share/icons/hicolor/256x256/apps/$APP_ID.png"
