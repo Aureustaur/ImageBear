@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.morganlowe.ImageBear</id>
   <name>ImageBear</name>
-  <summary>Local-first raster and vector image editor</summary>
+  <summary>Completely local raster and vector image editor with no account and no AI</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>Apache-2.0</project_license>
   <developer id="io.github.morganlowe">
@@ -15,9 +15,9 @@
       styles, frame animation, and a layer-based desktop interface.
     </p>
     <p>
-      It is designed for local ownership: no generative AI, no cloud APIs, no
-      accounts, no upload step, and no telemetry. Files are opened, edited, and saved
-      on the machine that runs the editor.
+      It is completely local: no account, no AI, no cloud APIs, no upload step, and no
+      telemetry. Files are opened, edited, and saved on the machine that runs the
+      editor.
     </p>
     <ul>
       <li>Layers, groups, masks, clipping masks, smart objects, and 27 blend modes.</li>

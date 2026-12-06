@@ -9,16 +9,15 @@ PackageUrl: https://github.com/morganlowe/ImageBear
 License: Apache-2.0
 LicenseUrl: https://github.com/morganlowe/ImageBear/blob/main/LICENSE
 Copyright: Copyright (c) the ImageBear contributors
-ShortDescription: Local-first raster and vector image editor
+ShortDescription: Completely local raster and vector image editor with no account and no AI
 Description: |-
   ImageBear is a fast, lightweight desktop image editor written in pure Rust. It
   combines a sparse-tile raster engine with vector paths, editable text, layer styles,
   frame animation, and a layer-based desktop interface.
 
-  It is designed for local ownership: no generative AI, no cloud APIs, no accounts,
-  no upload step, and no telemetry. Layered PSD and RPSD projects stay the source of
-  truth, and flattened exports cover PNG, JPEG, WebP, GIF, TIFF, BMP, TGA, ICO, SVG,
-  PSD, RPSD, and PDF.
+  It is completely local: no account, no AI, no cloud APIs, no upload step, and no
+  telemetry. Layered PSD and RPSD projects stay the source of truth, and flattened
+  exports cover PNG, JPEG, WebP, GIF, TIFF, BMP, TGA, ICO, SVG, PSD, RPSD, and PDF.
 Tags:
   - image-editor
   - photo-editor

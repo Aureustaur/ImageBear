@@ -1,6 +1,6 @@
 # Metadata policy
 
-ImageBear is a local-first editor. Its exports currently contain the rendered image
+ImageBear is a completely local editor. Its exports currently contain the rendered image
 pixels and, where the format supports it, the document ICC color profile.
 
 ## What is preserved

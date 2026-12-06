@@ -3531,9 +3531,9 @@ impl ImageBearApp {
                         ui.heading("ImageBear");
                         ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                         ui.add_space(4.0);
-                        ui.label("A local-first raster & vector image editor in pure Rust.");
+                        ui.label("Completely local raster and vector image editing in Rust.");
                         ui.weak(
-                            "100% local & deterministic — zero AI, zero cloud, zero telemetry.",
+                            "No account, no AI, no nonsense — zero cloud, zero telemetry.",
                         );
                         if !self.file_drops_available {
                             ui.add_space(4.0);

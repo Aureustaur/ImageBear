@@ -4,7 +4,7 @@
     <img src="assets/imagebear-logo.svg" alt="ImageBear" width="440" />
   </h1>
 
-  **A local-first raster and vector image editor built in Rust**
+  **Completely local raster and vector image editing in Rust. No account, no AI, no nonsense.**
 
   [![Version: v2.0.6](https://img.shields.io/badge/Version-v2.0.6-success.svg)](https://github.com/morganlowe/ImageBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -26,8 +26,8 @@ sparse-tile raster engine with vector paths, editable text, layer styles, animat
 layer-based desktop interface. The document engine is fully separated from the UI and has no GUI
 dependencies.
 
-ImageBear is designed for local ownership: no generative AI, no cloud APIs, no accounts, no
-upload step, and no telemetry. Open a file, edit it, save it, and keep it on your machine.
+ImageBear is completely local: no account, no AI, no cloud APIs, no upload step, and no
+telemetry. Open a file, edit it, save it, and keep it on your machine.
 
 ## Which App Do I Need?
 
@@ -364,7 +364,7 @@ Command shortcuts can be rebound in Preferences. Tool keys are intentionally fix
 
 ## Security and Privacy
 
-ImageBear has no network client, account system, telemetry, or generative AI. Files are parsed and
+ImageBear has no network client, account system, telemetry, or AI. Files are parsed and
 written locally. The highest-risk surfaces are the PSD, RPSD, SVG, image, and PDF parsers, plus
 the recovery snapshot and atomic save paths.
 

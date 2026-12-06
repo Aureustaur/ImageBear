@@ -43,8 +43,8 @@ Depends: libc6, libxkbcommon0, libwayland-client0, libx11-6, libxcursor1, libxra
 Conflicts: photobear
 Replaces: photobear
 Description: ImageBear image editor
- A local-first, pure-Rust raster and vector image editor with layered
- PSD and RPSD support.
+ A completely local, pure-Rust raster and vector image editor with layered
+ PSD and RPSD support. No account, no AI, no telemetry.
 CONTROL
 
 dpkg-deb --build --root-owner-group "$root" "$output" >/dev/null
