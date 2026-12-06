@@ -42,6 +42,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.9" date="2026-12-06">
+      <description>
+        <p>
+          The About dialog now identifies the exact build: version, build type,
+          platform, git commit, and build time, alongside the licence and links
+          to the source, releases, and issue tracker. imagebear --version prints
+          the same commit and build time.
+        </p>
+      </description>
+    </release>
     <release version="2.0.8" date="2026-12-06">
       <description>
         <p>

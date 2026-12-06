@@ -22,6 +22,21 @@ use preferences::Preferences;
 /// Optional windowing-backend override: `x11` (XWayland, file drops work) or `wayland`.
 const BACKEND_ENV: &str = "IMAGEBEAR_BACKEND";
 
+/// The commit and build time stamped by the build script, so a binary can be identified.
+fn build_identity() -> String {
+    let commit = option_env!("IMAGEBEAR_GIT_COMMIT").unwrap_or("");
+    let date = option_env!("IMAGEBEAR_BUILD_DATE").unwrap_or("unknown date");
+    if commit.is_empty() {
+        return format!("built {date}");
+    }
+    let dirty = if option_env!("IMAGEBEAR_GIT_DIRTY") == Some("1") {
+        ", with local changes"
+    } else {
+        ""
+    };
+    format!("{commit}{dirty}, built {date}")
+}
+
 /// Picks the windowing backend and reports whether the OS can deliver file drops.
 ///
 /// winit only emits drop events from its X11 backend; its Wayland backend has no
@@ -79,7 +94,11 @@ fn main() -> eframe::Result {
                 return Ok(());
             }
             "-V" | "--version" => {
-                println!("ImageBear {}", env!("CARGO_PKG_VERSION"));
+                println!(
+                    "ImageBear {} ({})",
+                    env!("CARGO_PKG_VERSION"),
+                    build_identity()
+                );
                 return Ok(());
             }
             _ if arg.starts_with('-') => {}

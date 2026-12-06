@@ -3677,15 +3677,96 @@ impl ImageBearApp {
                         ui.weak(
                             "No account, no AI, no nonsense — no telemetry, and no network use unless you ask it to check for updates.",
                         );
-                        if !self.file_drops_available {
-                            ui.add_space(4.0);
-                            ui.weak(format!(
-                                "File drag & drop needs {}=x11 on Wayland.",
-                                crate::BACKEND_ENV
-                            ));
-                        }
                     });
                 });
+                ui.add_space(10.0);
+                ui.separator();
+                ui.add_space(6.0);
+                egui::Grid::new("about_details")
+                    .num_columns(2)
+                    .spacing([18.0, 4.0])
+                    .show(ui, |ui| {
+                        ui.weak("Build");
+                        ui.label(if cfg!(debug_assertions) {
+                            "Debug"
+                        } else {
+                            "Release"
+                        });
+                        ui.end_row();
+
+                        ui.weak("Commit");
+                        let commit = option_env!("IMAGEBEAR_GIT_COMMIT").unwrap_or("");
+                        if commit.is_empty() {
+                            ui.label("unknown, built without git metadata");
+                        } else {
+                            ui.horizontal(|ui| {
+                                ui.hyperlink_to(
+                                    commit,
+                                    format!(
+                                        "https://github.com/morganlowe/ImageBear/commit/{commit}"
+                                    ),
+                                );
+                                if option_env!("IMAGEBEAR_GIT_DIRTY") == Some("1") {
+                                    ui.weak("with local changes");
+                                }
+                            });
+                        }
+                        ui.end_row();
+
+                        ui.weak("Built");
+                        ui.label(option_env!("IMAGEBEAR_BUILD_DATE").unwrap_or("unknown"));
+                        ui.end_row();
+
+                        ui.weak("Platform");
+                        ui.label(format!(
+                            "{} {}",
+                            std::env::consts::OS,
+                            std::env::consts::ARCH
+                        ));
+                        ui.end_row();
+
+                        ui.weak("Built with");
+                        ui.label("Rust, egui and eframe");
+                        ui.end_row();
+
+                        ui.weak("License");
+                        ui.horizontal(|ui| {
+                            ui.label("Apache-2.0");
+                            ui.hyperlink_to(
+                                "read it",
+                                "https://github.com/morganlowe/ImageBear/blob/main/LICENSE",
+                            );
+                        });
+                        ui.end_row();
+
+                        ui.weak("Source");
+                        ui.hyperlink_to(
+                            "github.com/morganlowe/ImageBear",
+                            "https://github.com/morganlowe/ImageBear",
+                        );
+                        ui.end_row();
+
+                        ui.weak("Releases");
+                        ui.hyperlink_to(
+                            "github.com/morganlowe/ImageBear/releases",
+                            "https://github.com/morganlowe/ImageBear/releases",
+                        );
+                        ui.end_row();
+
+                        ui.weak("Issues");
+                        ui.hyperlink_to(
+                            "github.com/morganlowe/ImageBear/issues",
+                            "https://github.com/morganlowe/ImageBear/issues",
+                        );
+                        ui.end_row();
+                    });
+                if !self.file_drops_available {
+                    ui.add_space(6.0);
+                    ui.weak(format!(
+                        "File drag & drop needs {}=x11 on Wayland.",
+                        crate::BACKEND_ENV
+                    ));
+                }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui.button("Close").clicked() {

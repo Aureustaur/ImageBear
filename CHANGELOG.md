@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.9] - 2026-12-06
+
+### Added
+
+- The About dialog now identifies the exact build: version, debug or release, platform, the git
+  commit with a link when one is known, when the build was made, the Apache-2.0 licence with a
+  link, and links to the source, releases, and issue tracker.
+- `imagebear --version` prints the same commit and build time, so a build can be identified from
+  the command line as well as the dialog.
+
+### Changed
+
+- A build made from a source archive without git metadata, such as the Flatpak tarball, says so
+  instead of guessing a commit; a packager can stamp one through `IMAGEBEAR_GIT_COMMIT`.
+
 ## [2.0.8] - 2026-12-06
 
 ### Changed
