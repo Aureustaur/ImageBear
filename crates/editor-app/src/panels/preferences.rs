@@ -138,6 +138,22 @@ pub fn show_preferences_modal(
                         .small()
                         .weak(),
                     );
+                    ui.add_space(10.0);
+                    ui.heading("Updates");
+                    let mut check_updates = prefs.check_updates_on_start();
+                    if ui
+                        .checkbox(&mut check_updates, "Check for new releases on startup")
+                        .changed()
+                    {
+                        prefs.set_check_updates_on_start(check_updates);
+                    }
+                    ui.label(
+                        egui::RichText::new(
+                            "Off by default. The check asks GitHub for the latest release tag and sends nothing about your documents.",
+                        )
+                        .small()
+                        .weak(),
+                    );
                 }
                 Tab::Performance => {
                     ui.heading("History");

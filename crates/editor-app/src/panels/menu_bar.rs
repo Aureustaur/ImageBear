@@ -79,6 +79,7 @@ pub enum MenuAction {
     SetUiScale(f32),
     ShowPreferences,
     ShowSystemInfo,
+    CheckForUpdates,
     ShowAboutDialog,
     Quit,
 }
@@ -1344,6 +1345,11 @@ pub fn show_menu_bar(
         ui.menu_button("Help", |ui| {
             if ui.button("System Info...").clicked() {
                 action = MenuAction::ShowSystemInfo;
+                ui.close();
+            }
+            ui.separator();
+            if ui.button("Check for Updates...").clicked() {
+                action = MenuAction::CheckForUpdates;
                 ui.close();
             }
             ui.separator();

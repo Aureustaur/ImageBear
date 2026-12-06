@@ -44,6 +44,7 @@ use crate::theme::{
     THEME_ACCENT, THEME_BORDER, THEME_TAB_ACTIVE, THEME_TAB_INACTIVE, THEME_TEXT, THEME_TEXT_MUTED,
     ThemeBrightness, apply_theme, palette,
 };
+use crate::updates::{UpdateCheck, UpdateStatus};
 use crate::viewport::{TransformQuickOp, TransformRecipe, ViewportAction, ViewportState};
 
 /// Debounced preferences are written at most this long after a change, so a crash loses at most
@@ -444,6 +445,15 @@ pub struct ImageBearApp {
     load_selection_choice: String,
     about_open: bool,
     system_info_open: bool,
+    /// The optional GitHub release check, while a request is in flight.
+    update_check: Option<UpdateCheck>,
+    /// The last finished check, shown by the update dialog.
+    update_status: Option<UpdateStatus>,
+    update_dialog_open: bool,
+    /// Whether this session has already considered the startup check setting.
+    startup_update_considered: bool,
+    /// The in-flight check came from the startup setting, so it stays quiet unless an update exists.
+    update_check_quiet: bool,
     preferences_dialog: PreferencesDialog,
     app_icon: Option<egui::TextureHandle>,
     status_message: Option<String>,
@@ -573,6 +583,11 @@ impl ImageBearApp {
             load_selection_choice: String::new(),
             about_open: false,
             system_info_open: false,
+            update_check: None,
+            update_status: None,
+            update_dialog_open: false,
+            startup_update_considered: false,
+            update_check_quiet: false,
             preferences_dialog: PreferencesDialog::default(),
             app_icon,
             status_message: (!recovery_available).then(|| {
@@ -681,6 +696,7 @@ impl ImageBearApp {
             || self.load_selection_open
             || self.about_open
             || self.system_info_open
+            || self.update_dialog_open
             || self.preferences_dialog.open
             || self.close_guard.pending.is_some()
             || self.recovery_prompt.is_some()
@@ -3509,6 +3525,123 @@ impl ImageBearApp {
         }
     }
 
+    /// Runs the startup check once per session, and only when the user opted in.
+    fn consider_startup_update_check(&mut self) {
+        if self.startup_update_considered {
+            return;
+        }
+        self.startup_update_considered = true;
+        if self.preferences.check_updates_on_start() {
+            self.start_update_check(true);
+        }
+    }
+
+    /// Starts a release check; `quiet` checks started at startup only speak up for a new release.
+    fn start_update_check(&mut self, quiet: bool) {
+        if self.update_check.is_some() {
+            return;
+        }
+        self.update_check = Some(UpdateCheck::start());
+        self.update_check_quiet = quiet;
+        if !quiet {
+            self.update_status = None;
+            self.status_message = Some("Checking for updates...".to_string());
+        }
+    }
+
+    /// Collects a finished release check without blocking the frame.
+    fn poll_update_check(&mut self, ctx: &egui::Context) {
+        let Some(check) = &self.update_check else {
+            return;
+        };
+        let Some(status) = check.poll() else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            return;
+        };
+        self.update_check = None;
+        let quiet = std::mem::take(&mut self.update_check_quiet);
+        self.status_message = Some(match &status {
+            UpdateStatus::UpToDate { latest, .. } => {
+                format!("ImageBear {latest} is the latest release.")
+            }
+            UpdateStatus::Available { latest, .. } => {
+                format!("ImageBear {latest} is available.")
+            }
+            UpdateStatus::Failed { message } => format!("Update check failed: {message}"),
+        });
+        // A quiet startup check only interrupts the user when there is something to install.
+        if !quiet || matches!(status, UpdateStatus::Available { .. }) {
+            self.update_dialog_open = true;
+        }
+        self.update_status = Some(status);
+    }
+
+    fn show_update_modal(&mut self, ctx: &egui::Context) {
+        if !self.update_dialog_open {
+            return;
+        }
+        let checking = self.update_check.is_some();
+        let mut open = self.update_dialog_open;
+        let mut close_clicked = false;
+        egui::Window::new("Check for Updates")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(420.0)
+            .default_pos(ctx.content_rect().center())
+            .pivot(egui::Align2::CENTER_CENTER)
+            .movable(true)
+            .show(ctx, |ui| {
+                match &self.update_status {
+                    Some(UpdateStatus::Available {
+                        current,
+                        latest,
+                        url,
+                    }) => {
+                        ui.heading(format!("ImageBear {latest} is available"));
+                        ui.label(format!("You are running {current}."));
+                        ui.add_space(4.0);
+                        ui.label("Download it from the releases page:");
+                        ui.hyperlink_to(url.as_str(), url.as_str());
+                    }
+                    Some(UpdateStatus::UpToDate { current, latest }) => {
+                        ui.heading("You are up to date");
+                        ui.label(format!(
+                            "ImageBear {current} is the latest release (GitHub lists {latest})."
+                        ));
+                    }
+                    Some(UpdateStatus::Failed { message }) => {
+                        ui.heading("The update check did not finish");
+                        ui.label(message);
+                        ui.add_space(4.0);
+                        ui.weak("Check your connection, or open the releases page yourself.");
+                        ui.hyperlink_to(
+                            "Releases page",
+                            "https://github.com/morganlowe/ImageBear/releases",
+                        );
+                    }
+                    None => {
+                        ui.label("Asking GitHub for the latest release...");
+                    }
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(!checking, egui::Button::new("Check again"))
+                        .clicked()
+                    {
+                        self.start_update_check(false);
+                    }
+                    if ui.button("Close").clicked() {
+                        close_clicked = true;
+                    }
+                });
+            });
+        if close_clicked || !open {
+            self.update_dialog_open = false;
+        }
+    }
+
     fn show_about_modal(&mut self, ctx: &egui::Context) {
         if !self.about_open {
             return;
@@ -3532,7 +3665,9 @@ impl ImageBearApp {
                         ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
                         ui.add_space(4.0);
                         ui.label("Completely local raster and vector image editing in Rust.");
-                        ui.weak("No account, no AI, no nonsense — zero cloud, zero telemetry.");
+                        ui.weak(
+                            "No account, no AI, no nonsense — no telemetry, and no network use unless you ask it to check for updates.",
+                        );
                         if !self.file_drops_available {
                             ui.add_space(4.0);
                             ui.weak(format!(
@@ -3570,6 +3705,8 @@ impl eframe::App for ImageBearApp {
         let ctx = ui.ctx().clone();
         let pal = palette(self.brightness);
         self.poll_background(&ctx);
+        self.poll_update_check(&ctx);
+        self.consider_startup_update_check();
         self.handle_window_close(&ctx);
         self.show_recovery_prompt(&ctx);
         if self.recovery_prompt.is_some() {
@@ -3636,6 +3773,7 @@ impl eframe::App for ImageBearApp {
             }
             self.show_preferences_window(&ctx);
             self.show_system_info_modal(&ctx);
+            self.show_update_modal(&ctx);
             self.paint_drop_hint(&ctx);
             self.autosave_preferences(&ctx);
             return;
@@ -3994,6 +4132,7 @@ impl eframe::App for ImageBearApp {
                 }
             }
             MenuAction::ShowPreferences => self.preferences_dialog.open = true,
+            MenuAction::CheckForUpdates => self.start_update_check(false),
             MenuAction::ShowSystemInfo => self.system_info_open = true,
             MenuAction::ShowAboutDialog => self.about_open = true,
             MenuAction::Quit => self.request_quit(&ctx),

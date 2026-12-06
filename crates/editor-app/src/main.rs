@@ -11,6 +11,7 @@ mod recent_files;
 mod recovery;
 mod shortcuts;
 mod theme;
+mod updates;
 mod viewport;
 
 use std::path::PathBuf;

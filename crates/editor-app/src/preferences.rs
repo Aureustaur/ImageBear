@@ -100,6 +100,8 @@ pub struct Preferences {
     last_folder: Option<PathBuf>,
     /// Reopen documents that had a saved path when the app last exited cleanly.
     reopen_last_session: bool,
+    /// Ask GitHub for the latest release once at startup. Off unless the user opts in.
+    check_updates_on_start: bool,
     /// User overrides for the rebindable command shortcuts.
     shortcuts: ShortcutSettings,
     creative: CreativeDefaults,
@@ -125,6 +127,7 @@ impl Default for Preferences {
             window_size: None,
             last_folder: None,
             reopen_last_session: false,
+            check_updates_on_start: false,
             shortcuts: ShortcutSettings::default(),
             creative: CreativeDefaults::default(),
             settings_revision: SETTINGS_REVISION,
@@ -337,6 +340,17 @@ impl Preferences {
     pub fn set_reopen_last_session(&mut self, enabled: bool) -> bool {
         let changed = enabled != self.reopen_last_session;
         self.reopen_last_session = enabled;
+        changed
+    }
+
+    #[inline]
+    pub fn check_updates_on_start(&self) -> bool {
+        self.check_updates_on_start
+    }
+
+    pub fn set_check_updates_on_start(&mut self, enabled: bool) -> bool {
+        let changed = enabled != self.check_updates_on_start;
+        self.check_updates_on_start = enabled;
         changed
     }
 
@@ -594,6 +608,11 @@ impl Preferences {
                         prefs.reopen_last_session = enabled;
                     }
                 }
+                "check_updates_on_start" => {
+                    if let Some(enabled) = parse_bool(value) {
+                        prefs.check_updates_on_start = enabled;
+                    }
+                }
                 "shortcuts" => {
                     if let Ok(shortcuts) = serde_json::from_str(value) {
                         prefs.shortcuts = shortcuts;
@@ -650,8 +669,8 @@ impl Preferences {
             out.push_str(&format!("window_size={width}x{height}\n"));
         }
         out.push_str(&format!(
-            "reopen_last_session={}\n",
-            self.reopen_last_session
+            "reopen_last_session={}\ncheck_updates_on_start={}\n",
+            self.reopen_last_session, self.check_updates_on_start
         ));
         if !self.shortcuts.is_empty()
             && let Ok(shortcuts) = serde_json::to_string(&self.shortcuts)

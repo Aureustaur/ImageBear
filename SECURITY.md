@@ -25,7 +25,7 @@ ImageBear parses complex local files and writes documents back to disk. We prior
 - **CLI boundaries**: unsafe path handling, unexpected overwrites, or file writes outside the requested output path.
 - **Resource limits**: unbounded layer, path, glyph, frame, or tile allocation triggered by a crafted document.
 
-ImageBear has no network client, account system, telemetry, or cloud API. Reports about remote services are out of scope because those services do not exist in this project.
+ImageBear has no account system, telemetry, or cloud API. Its only network request is an opt-in update check that asks GitHub for the latest release tag and sends nothing about the document. Reports about remote services should show how that request can be made to act on a document.
 
 ### Triage Expectations
 

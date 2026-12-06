@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.7] - 2026-12-06
+
+### Added
+
+- An optional update check. Help > Check for Updates asks the GitHub API for the latest release
+  tag, then reports whether a newer version exists and links to its release page. A new
+  "Check for new releases on startup" setting in Preferences runs the same check once per
+  session; both paths are opt-in, and the startup check stays silent unless a newer release
+  exists.
+- The request is a single HTTPS GET carrying the running version in its User-Agent and nothing
+  about the document. A failed check reports the releases page instead of retrying.
+
+### Changed
+
+- The Flatpak manifest grants `--share=network`, so the check works inside the sandbox.
+- `native-tls` joins the dependency set as the one crate that is not pure Rust, linking the
+  platform TLS library rather than building C code; the licence allowlist is unchanged.
+- The privacy wording in the README, `SECURITY.md`, and the AppStream metadata now names the
+  update check instead of claiming the editor has no network client.
+
 ## [2.0.6] - 2026-12-05
 
 ### Fixed

@@ -6,11 +6,11 @@
 
   **Completely local raster and vector image editing in Rust. No account, no AI, no nonsense.**
 
-  [![Version: v2.0.6](https://img.shields.io/badge/Version-v2.0.6-success.svg)](https://github.com/morganlowe/ImageBear/releases)
+  [![Version: v2.0.7](https://img.shields.io/badge/Version-v2.0.7-success.svg)](https://github.com/morganlowe/ImageBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
   [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS-orange.svg)](#install)
   [![Stack: Rust | egui](https://img.shields.io/badge/Stack-Rust_%7C_egui-red.svg)](#architecture)
-  [![Local: No AI | No Cloud | No Telemetry](https://img.shields.io/badge/Local-No_AI_%7C_No_Cloud_%7C_No_Telemetry-success.svg)](#why-imagebear)
+  [![Local: No AI | No Telemetry](https://img.shields.io/badge/Local-No_AI_%7C_No_Telemetry-success.svg)](#why-imagebear)
 
   [**Releases**](https://github.com/morganlowe/ImageBear/releases) - [**Report Bug**](https://github.com/morganlowe/ImageBear/issues) - [**Request Feature**](https://github.com/morganlowe/ImageBear/issues) - [**Security**](SECURITY.md)
 
@@ -27,7 +27,8 @@ layer-based desktop interface. The document engine is fully separated from the U
 dependencies.
 
 ImageBear is completely local: no account, no AI, no cloud APIs, no upload step, and no
-telemetry. Open a file, edit it, save it, and keep it on your machine.
+telemetry. The one network request it can make is an optional update check you trigger
+yourself; nothing about your documents leaves the machine.
 
 ## Which App Do I Need?
 
@@ -69,7 +70,8 @@ Most modern image editors assume an account, a subscription, or a remote service
 the opposite approach:
 
 - **Local and deterministic.** All raster, vector, compositing, and retouching work runs on your
-  hardware. The editor ships with no network features.
+  hardware. Files are never uploaded, and the only network request the editor can make is an
+  update check you ask for or turn on in Preferences, off by default.
 - **Small and focused.** The application is a native `egui`/`eframe` shell over a reusable Rust
   document core, without a browser runtime or an Electron layer.
 - **Familiar editing model.** Menus, tools, options, docks, layers, history, paths, channels, and
@@ -228,8 +230,9 @@ cargo fmt --all -- --check
 ```
 
 `make gate` runs the branding check, Clippy with warnings denied, and the full offline test
-suite. The project is tested offline and uses pure-Rust, permissively licensed crates. Release steps are documented in
-[docs/RELEASING.md](docs/RELEASING.md).
+suite. The project is tested offline and uses permissively licensed crates. The opt-in update
+check links the platform TLS library through `native-tls`, the one dependency that is not pure
+Rust. Release steps are documented in [docs/RELEASING.md](docs/RELEASING.md).
 
 Brand artwork and regeneration steps are documented in [docs/BRANDING.md](docs/BRANDING.md).
 
@@ -364,8 +367,9 @@ Command shortcuts can be rebound in Preferences. Tool keys are intentionally fix
 
 ## Security and Privacy
 
-ImageBear has no network client, account system, telemetry, or AI. Files are parsed and
-written locally. The highest-risk surfaces are the PSD, RPSD, SVG, image, and PDF parsers, plus
+ImageBear has no account system, telemetry, or AI, and no cloud service. Files are parsed and
+written locally. Its only network request is the opt-in update check, which asks GitHub for the
+latest release tag and sends nothing about the document. The highest-risk surfaces are the PSD, RPSD, SVG, image, and PDF parsers, plus
 the recovery snapshot and atomic save paths.
 
 Report a suspected vulnerability privately through [GitHub Security Advisories](https://github.com/morganlowe/ImageBear/security/advisories/new).

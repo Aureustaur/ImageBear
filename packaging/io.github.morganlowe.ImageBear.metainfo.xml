@@ -17,7 +17,8 @@
     <p>
       It is completely local: no account, no AI, no cloud APIs, no upload step, and no
       telemetry. Files are opened, edited, and saved on the machine that runs the
-      editor.
+      editor. The only network request is an optional update check that stays off until
+      you ask it to look.
     </p>
     <ul>
       <li>Layers, groups, masks, clipping masks, embedded objects, and 27 blend modes.</li>
@@ -41,6 +42,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.7" date="2026-12-06">
+      <description>
+        <p>
+          Adds an optional update check. Help &gt; Check for Updates asks GitHub for
+          the latest release tag, and a new setting can check once at startup; both
+          are off until you use them, send nothing about your documents, and report
+          the result in a dialog. The Flatpak build gains network access for this.
+        </p>
+      </description>
+    </release>
     <release version="2.0.6" date="2026-12-05">
       <description>
         <p>
