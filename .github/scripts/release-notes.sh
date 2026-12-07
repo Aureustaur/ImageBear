@@ -40,6 +40,62 @@ if ! grep -q '^### ' "$changes"; then
   exit 1
 fi
 
+# GitHub renders a release body with hard line breaks, so reflow wrapped
+# paragraphs and bullets onto single lines while keeping headings, tables,
+# code fences, and HTML blocks intact.
+python3 - "$changes" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+lines = path.read_text(encoding="utf-8").splitlines()
+out = []
+block = []
+fence = False
+bullet = re.compile(r"^\s*(?:[-*+] |\d+\. )")
+
+def flush():
+    if not block:
+        return
+    first = block[0].strip()
+    if first.startswith(("#", "|", "<")):
+        out.extend(block)
+    else:
+        out.append(" ".join([block[0].rstrip()] + [line.strip() for line in block[1:]]))
+    block.clear()
+
+for line in lines:
+    if fence:
+        out.append(line)
+        if line.lstrip().startswith("```"):
+            fence = False
+        continue
+    if line.lstrip().startswith("```"):
+        flush()
+        out.append(line)
+        fence = True
+        continue
+    if not line.strip():
+        flush()
+        out.append("")
+        continue
+    if line.lstrip().startswith(("#", "|", "<")):
+        flush()
+        out.append(line)
+        continue
+    if bullet.match(line):
+        flush()
+        block = [line]
+        continue
+    if block:
+        block.append(line)
+    else:
+        block = [line]
+flush()
+path.write_text("\n".join(out) + "\n", encoding="utf-8")
+PY
+
 total="$(awk '
   /^### / { in_section = 1; next }
   in_section && /^- / { count++ }
@@ -82,8 +138,8 @@ if [ -z "$checksum_files" ]; then
 fi
 
 {
-  printf '| Asset | SHA-256 |\n'
-  printf '| :--- | :--- |\n'
+  printf '| Asset | Size (bytes) | SHA-256 |\n'
+  printf '| :--- | ---: | :--- |\n'
   find "$artifacts" -maxdepth 1 -name 'SHA256SUMS-*.txt' -exec cat {} + \
     | awk 'NF >= 2 { print $2 "\t" $1 }' \
     | LC_ALL=C sort \
@@ -96,8 +152,13 @@ fi
           echo "Invalid SHA-256 for ${asset}: ${checksum}" >&2
           exit 1
         fi
-        printf '| [`%s`](%s/releases/download/%s/%s) | `%s` |\n' \
-          "$asset" "$repo_url" "$tag" "$asset" "$checksum"
+        if [ -f "${artifacts}/${asset}" ]; then
+          size="$(wc -c < "${artifacts}/${asset}" | tr -d '[:space:]')"
+        else
+          size="-"
+        fi
+        printf '| [`%s`](%s/releases/download/%s/%s) | %s | `%s` |\n' \
+          "$asset" "$repo_url" "$tag" "$asset" "$size" "$checksum"
       done
 } > "$asset_table"
 
@@ -128,8 +189,12 @@ license_url="${repo_url}/blob/${tag}/LICENSE"
 issues_url="${repo_url}/issues"
 
 {
+  printf '<p align="center">\n'
+  printf '  <img src="https://raw.githubusercontent.com/%s/%s/assets/imagebear-logo.svg" alt="ImageBear" width="440">\n' "$repo" "$tag"
+  printf '</p>\n\n'
   printf '# ImageBear %s\n\n' "$tag"
   printf '%s\n\n' "$summary"
+  printf -- '---\n\n'
 
   printf '## Download\n\n'
   printf '| Platform | Asset | Install |\n'
@@ -155,11 +220,13 @@ issues_url="${repo_url}/issues"
   printf '## Related projects\n\n'
   printf 'InkBear is the painting-focused app on the same editor core at [github.com/morganlowe/InkBear](https://github.com/morganlowe/InkBear).\n'
   printf 'CutBear is the local-first cutter application and CLI at [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear).\n\n'
+  printf -- '---\n\n'
 
   printf '## Changes\n\n'
   cat "$changes"
+  printf '\n---\n\n'
 
-  printf '\n## Verification\n\n'
+  printf '## Verification\n\n'
   printf 'Download every asset and `SHA256SUMS.txt` into one directory, then run:\n\n'
   printf '```sh\nsha256sum -c SHA256SUMS.txt\n```\n\n'
   printf 'To verify a downloaded asset against its GitHub build provenance:\n\n'
@@ -177,20 +244,22 @@ issues_url="${repo_url}/issues"
 
   printf '## Metadata\n\n'
   printf 'XMP, EXIF, and IPTC metadata are not copied into exported images. ICC profiles are preserved where supported. See the [metadata policy](%s).\n\n' "$metadata_url"
+  printf -- '---\n\n'
 
   printf '## Assets\n\n'
   cat "$asset_table"
   printf '\nEvery platform archive has a companion `SHA256SUMS-*.txt` manifest; the combined `SHA256SUMS.txt` is attached as well. A machine-readable `release.json` manifest with the commit, asset sizes, and SHA-256 hashes, and a `release-sbom.cdx.json` CycloneDX SBOM, are also attached.\n\n'
+  printf -- '---\n\n'
 
   printf '## License\n\n'
   printf 'ImageBear is released under the [Apache License 2.0](%s).\n\n' "$license_url"
 
   printf '## Privacy\n\n'
-  printf 'ImageBear is local-first: no network client, account system, telemetry, or generative AI. See the [security and privacy section](%s#security-and-privacy) in the README.\n\n' "$readme_url"
+  printf 'ImageBear is completely local: no account, no AI, no cloud service, and no telemetry. Its only network request is the opt-in GitHub release check, which sends nothing about your documents. See the [security and privacy section](%s#security-and-privacy) in the README.\n\n' "$readme_url"
 
   printf '## Support\n\n'
   printf 'Report bugs and ask questions in the [issue tracker](%s).\n\n' "$issues_url"
 
   printf '## Compare\n\n'
-  printf '[%s](%s)\n' "$compare_label" "$compare_url"
+  printf '**Full Changelog:** [%s](%s)\n' "$compare_label" "$compare_url"
 } > "$output"
