@@ -37,9 +37,10 @@ pub use compositor::{
     composite_tiles_parallel_with_cache, composite_tiles_parallel_with_quality,
 };
 pub use document::{
-    CanvasDoc, CanvasTransform, Guide, GuideAxis, SavedPath, SavedSelection,
-    decode_image_bytes_rgba, encode_png_rgba8, export_document_svg, import_svg_layer_from_file,
-    load_image_file, open_svg_file, place_image_layer_from_file, save_png_file, save_svg_file,
+    CanvasDoc, CanvasTransform, FillOutcome, FillRefusal, Guide, GuideAxis, SavedPath,
+    SavedSelection, decode_image_bytes_rgba, encode_png_rgba8, export_document_svg,
+    import_svg_layer_from_file, load_image_file, open_svg_file, place_image_layer_from_file,
+    save_png_file, save_svg_file,
 };
 pub use filters::{FilterOp, apply_filter_commit, apply_filter_preview};
 pub use history::{

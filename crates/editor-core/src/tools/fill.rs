@@ -6,9 +6,8 @@ use std::sync::Arc;
 use crate::blend::{BlendMode, blend_pixel_at};
 use crate::color::ColorF32;
 use crate::compositor::{CompositorScratch, FilterLayerCache, composite_tile_subrect_with_cache};
-use crate::document::CanvasDoc;
+use crate::document::{CanvasDoc, FillOutcome, FillRefusal, FillTarget};
 use crate::history::{HistoryAction, HistoryEntry, LayerTileDiff};
-use crate::layer::LayerKind;
 use crate::tile::{PixelRect, Tile, TileCoord};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -79,23 +78,24 @@ pub fn apply_gradient(
     start: (f32, f32),
     end: (f32, f32),
     settings: GradientSettings,
-) -> bool {
+) -> Result<FillOutcome, FillRefusal> {
     let dx = end.0 - start.0;
     let dy = end.1 - start.1;
     let len_sq = dx * dx + dy * dy;
     if len_sq <= 1e-2 {
-        return false;
+        return Err(FillRefusal::EmptyDrag);
     }
     let len = len_sq.sqrt();
 
     let doc_bounds = PixelRect::new(0, 0, doc.width, doc.height);
-    let region = if doc.selection.is_empty() {
-        doc_bounds
-    } else {
+    let has_sel = !doc.selection.is_empty();
+    let region = if has_sel {
         doc.selection.bounds().intersect(doc_bounds)
+    } else {
+        doc_bounds
     };
-    if region.is_empty() {
-        return false;
+    if let Some(refusal) = doc.fill_refusal(FillTarget::Rect(Some(region)), settings.opacity) {
+        return Err(refusal);
     }
 
     let fg = doc.foreground.to_f32();
@@ -106,12 +106,8 @@ pub fn apply_gradient(
     };
     let (c0, c1) = if settings.reverse { (bg, fg) } else { (fg, bg) };
     let opacity = settings.opacity.clamp(0.0, 1.0);
-    if opacity <= 0.0 {
-        return false;
-    }
 
     let linear_blending = doc.linear_blending;
-    let has_sel = !doc.selection.is_empty();
     let sel_clone = if has_sel {
         Some(doc.selection.clone())
     } else {
@@ -120,17 +116,18 @@ pub fn apply_gradient(
 
     let layer_id = doc.active_layer_id;
     let Some(layer) = doc.layer_mut(layer_id) else {
-        return false;
+        return Err(FillRefusal::NoRasterLayer);
     };
     let lock_alpha = layer.lock_alpha;
     let Some(raster) = layer.as_raster_mut() else {
-        return false;
+        return Err(FillRefusal::NoRasterLayer);
     };
     let ox = raster.offset_x;
     let oy = raster.offset_y;
 
     let layer_rect = PixelRect::new(region.x - ox, region.y - oy, region.w, region.h);
     let mut before_tiles: HashMap<TileCoord, Option<Arc<Tile>>> = HashMap::new();
+    let mut changed = false;
 
     for coord in layer_rect.covered_tiles() {
         before_tiles.insert(coord, raster.tiles.get_tile(coord).cloned());
@@ -154,7 +151,8 @@ pub fn apply_gradient(
                 }
 
                 let tx = (lx - lox) as u32;
-                let orig = tile_mut.get_pixel(tx, ty).to_f32();
+                let orig8 = tile_mut.get_pixel(tx, ty);
+                let orig = orig8.to_f32();
                 if lock_alpha && orig.a <= 0.0 {
                     continue;
                 }
@@ -198,9 +196,25 @@ pub fn apply_gradient(
                 if lock_alpha {
                     blended.a = orig.a;
                 }
-                tile_mut.set_pixel(tx, ty, blended.to_rgba8());
+                let out = blended.to_rgba8();
+                if out != orig8 {
+                    changed = true;
+                }
+                tile_mut.set_pixel(tx, ty, out);
             }
         }
+    }
+
+    // get_tile_mut allocates a tile for every covered coordinate, so drop the ones
+    // this drag left holding nothing, whether or not paint landed elsewhere.
+    for (&coord, before) in &before_tiles {
+        if before.is_none() {
+            raster.tiles.prune_empty_tile(coord);
+        }
+    }
+
+    if !changed {
+        return Ok(FillOutcome::Unchanged);
     }
 
     let mut after_tiles = HashMap::with_capacity(before_tiles.len());
@@ -219,7 +233,7 @@ pub fn apply_gradient(
         }),
         dirty_rect: region,
     });
-    true
+    Ok(FillOutcome::Painted)
 }
 
 /// Applies tolerance-based Paint Bucket flood fill onto the active raster layer.
@@ -228,18 +242,13 @@ pub fn apply_paint_bucket(
     start_x: i32,
     start_y: i32,
     settings: GradientSettings,
-) -> bool {
-    if start_x < 0 || start_y < 0 || start_x >= doc.width as i32 || start_y >= doc.height as i32 {
-        return false;
-    }
-    if !doc.selection.is_empty() && doc.selection.sample(start_x, start_y) == 0 {
-        return false;
+) -> Result<FillOutcome, FillRefusal> {
+    if let Some(refusal) = doc.fill_refusal(FillTarget::Seed((start_x, start_y)), settings.opacity)
+    {
+        return Err(refusal);
     }
 
     let opacity = settings.opacity.clamp(0.0, 1.0);
-    if opacity <= 0.0 {
-        return false;
-    }
 
     let w = doc.width as usize;
     let h = doc.height as usize;
@@ -257,18 +266,18 @@ pub fn apply_paint_bucket(
 
     let layer_id = doc.active_layer_id;
     let Some(layer) = doc.layer_mut(layer_id) else {
-        return false;
+        return Err(FillRefusal::NoRasterLayer);
     };
     let lock_alpha = layer.lock_alpha;
     let Some(raster) = layer.as_raster_mut() else {
-        return false;
+        return Err(FillRefusal::NoRasterLayer);
     };
     let ox = raster.offset_x;
     let oy = raster.offset_y;
 
     let seed = raster.tiles.get_pixel(start_x - ox, start_y - oy);
     if lock_alpha && seed.a == 0 {
-        return false;
+        return Err(FillRefusal::LockedAlpha);
     }
 
     let matches = |c: crate::color::ColorRgba8| -> bool {
@@ -337,7 +346,7 @@ pub fn apply_paint_bucket(
     }
 
     if targets.is_empty() {
-        return false;
+        return Ok(FillOutcome::Unchanged);
     }
 
     let dirty_rect = PixelRect::new(
@@ -348,6 +357,7 @@ pub fn apply_paint_bucket(
     );
 
     let mut before_tiles: HashMap<TileCoord, Option<Arc<Tile>>> = HashMap::new();
+    let mut changed = false;
     for &(dx, dy) in &targets {
         let lx = dx - ox;
         let ly = dy - oy;
@@ -355,7 +365,8 @@ pub fn apply_paint_bucket(
         if let std::collections::hash_map::Entry::Vacant(e) = before_tiles.entry(coord) {
             e.insert(raster.tiles.get_tile(coord).cloned());
         }
-        let orig = raster.tiles.get_pixel(lx, ly).to_f32();
+        let orig8 = raster.tiles.get_pixel(lx, ly);
+        let orig = orig8.to_f32();
         if lock_alpha && orig.a <= 0.0 {
             continue;
         }
@@ -369,7 +380,15 @@ pub fn apply_paint_bucket(
         if lock_alpha {
             blended.a = orig.a;
         }
-        raster.tiles.set_pixel(lx, ly, blended.to_rgba8());
+        let out = blended.to_rgba8();
+        if out != orig8 {
+            changed = true;
+        }
+        raster.tiles.set_pixel(lx, ly, out);
+    }
+
+    if !changed {
+        return Ok(FillOutcome::Unchanged);
     }
 
     let mut after_tiles = HashMap::with_capacity(before_tiles.len());
@@ -388,7 +407,7 @@ pub fn apply_paint_bucket(
         }),
         dirty_rect,
     });
-    true
+    Ok(FillOutcome::Painted)
 }
 
 const SMART_FILL_MAX_PIXELS: u64 = 24_000_000;
@@ -402,30 +421,18 @@ pub fn apply_smart_fill(
     doc: &mut CanvasDoc,
     seed_pos: (f32, f32),
     settings: GradientSettings,
-) -> Result<usize, String> {
+) -> Result<FillOutcome, FillRefusal> {
     let layer_id = doc.active_layer_id;
-    if !doc
-        .layer(layer_id)
-        .is_some_and(|layer| matches!(layer.kind, LayerKind::Raster(_)))
-    {
-        return Err("Select a raster layer for Smart Fill".to_string());
+    let x0 = seed_pos.0.floor() as i32;
+    let y0 = seed_pos.1.floor() as i32;
+    // The same rules as the other fills, in this command's own words: it is also
+    // called directly, without a pre-flighted click.
+    if let Some(refusal) = doc.fill_refusal(FillTarget::Seed((x0, y0)), settings.opacity) {
+        return Err(refusal);
     }
 
     let opacity = settings.opacity.clamp(0.0, 1.0);
-    if opacity <= 0.0 {
-        return Ok(0);
-    }
-
-    let x0 = seed_pos.0.floor() as i32;
-    let y0 = seed_pos.1.floor() as i32;
-    if x0 < 0 || y0 < 0 || x0 >= doc.width as i32 || y0 >= doc.height as i32 {
-        return Err("The click is outside the artwork".to_string());
-    }
-
     let selection_empty = doc.selection.is_empty();
-    if !selection_empty && doc.selection.sample(x0, y0) == 0 {
-        return Err("The click is outside the pixel selection".to_string());
-    }
 
     let doc_bounds = PixelRect::new(0, 0, doc.width, doc.height);
     let bounds = if selection_empty {
@@ -434,10 +441,10 @@ pub fn apply_smart_fill(
         doc.selection.bounds().intersect(doc_bounds)
     };
     if bounds.is_empty() {
-        return Ok(0);
+        return Ok(FillOutcome::Unchanged);
     }
     if u64::from(bounds.w) * u64::from(bounds.h) > SMART_FILL_MAX_PIXELS {
-        return Err("The visible artwork is too large for a smart fill at this size".to_string());
+        return Err(FillRefusal::TooLarge);
     }
 
     let (width, height) = (bounds.w as usize, bounds.h as usize);
@@ -493,7 +500,7 @@ pub fn apply_smart_fill(
 
     let start_index = sy * width + sx;
     if barrier[start_index] {
-        return Err("That pixel is part of an outline; click inside an enclosed area".to_string());
+        return Err(FillRefusal::OnOutline);
     }
 
     let mut filled = vec![false; width * height];
@@ -528,11 +535,11 @@ pub fn apply_smart_fill(
     };
 
     let Some(layer) = doc.layer_mut(layer_id) else {
-        return Ok(0);
+        return Ok(FillOutcome::Unchanged);
     };
     let lock_alpha = layer.lock_alpha;
     let Some(raster) = layer.as_raster_mut() else {
-        return Ok(0);
+        return Ok(FillOutcome::Unchanged);
     };
     let ox = raster.offset_x;
     let oy = raster.offset_y;
@@ -585,7 +592,7 @@ pub fn apply_smart_fill(
     }
 
     if changed == 0 {
-        return Ok(0);
+        return Ok(FillOutcome::Unchanged);
     }
 
     let mut after_tiles = HashMap::with_capacity(before_tiles.len());
@@ -610,7 +617,7 @@ pub fn apply_smart_fill(
         }),
         dirty_rect,
     });
-    Ok(changed)
+    Ok(FillOutcome::Painted)
 }
 
 /// Grows (`dilate`) or shrinks (`erode`) a boolean mask by a square radius,
@@ -694,12 +701,15 @@ mod tests {
             SelectionOp::Replace,
         );
 
-        assert!(apply_gradient(
-            &mut doc,
-            (0.0, 16.0),
-            (32.0, 16.0),
-            GradientSettings::default(),
-        ));
+        assert_eq!(
+            apply_gradient(
+                &mut doc,
+                (0.0, 16.0),
+                (32.0, 16.0),
+                GradientSettings::default()
+            ),
+            Ok(FillOutcome::Painted)
+        );
 
         let tiles = &doc.active_layer().unwrap().as_raster().unwrap().tiles;
         // Start of gradient is near black; outside selection (x=40) stays untouched white.
@@ -719,6 +729,141 @@ mod tests {
     }
 
     #[test]
+    fn gradient_refuses_a_click_and_a_no_op_leaves_no_tiles_or_history() {
+        let mut doc = CanvasDoc::new_blank("Grad", 32, 32, Some(ColorRgba8::WHITE));
+        assert_eq!(
+            apply_gradient(
+                &mut doc,
+                (10.0, 10.0),
+                (10.0, 10.0),
+                GradientSettings::default()
+            ),
+            Err(FillRefusal::EmptyDrag),
+            "a press without a drag has no direction to paint"
+        );
+
+        // A transparent layer that locks alpha cannot take a gradient at all, and
+        // asking must leave the tile map and the history exactly as they were.
+        let mut doc = CanvasDoc::new_blank("Clear", 32, 32, Some(ColorRgba8::TRANSPARENT));
+        doc.active_layer_mut().unwrap().lock_alpha = true;
+        let coord = TileCoord::from_pixel(0, 0);
+        assert!(
+            doc.active_layer()
+                .unwrap()
+                .as_raster()
+                .unwrap()
+                .tiles
+                .get_tile(coord)
+                .is_none()
+        );
+        assert_eq!(
+            apply_gradient(
+                &mut doc,
+                (0.0, 0.0),
+                (32.0, 32.0),
+                GradientSettings::default()
+            ),
+            Ok(FillOutcome::Unchanged)
+        );
+        assert!(
+            doc.active_layer()
+                .unwrap()
+                .as_raster()
+                .unwrap()
+                .tiles
+                .get_tile(coord)
+                .is_none(),
+            "a no-op gradient must not leave allocated tiles behind"
+        );
+        assert!(!doc.undo(), "a no-op gradient must not push history");
+    }
+
+    #[test]
+    fn a_gradient_leaves_no_tile_where_the_selection_has_a_hole() {
+        let mut doc = CanvasDoc::new_blank("Hole", 512, 512, Some(ColorRgba8::TRANSPARENT));
+        doc.select_all();
+        doc.apply_marquee(
+            MarqueeMode::Rectangular,
+            PixelRect::new(0, 0, 256, 256),
+            SelectionOp::Subtract,
+        );
+        assert_eq!(
+            apply_gradient(
+                &mut doc,
+                (0.0, 0.0),
+                (512.0, 512.0),
+                GradientSettings::default()
+            ),
+            Ok(FillOutcome::Painted)
+        );
+        let tiles = &doc.active_layer().unwrap().as_raster().unwrap().tiles;
+        assert!(
+            tiles.get_tile(TileCoord::from_pixel(0, 0)).is_none(),
+            "a tile the drag never wrote keeps no allocation"
+        );
+        assert!(
+            tiles.get_tile(TileCoord::from_pixel(256, 0)).is_some(),
+            "the painted half is kept"
+        );
+    }
+
+    #[test]
+    fn a_smart_fill_over_its_own_colour_is_a_no_op() {
+        let mut doc = CanvasDoc::new_blank("SmartSame", 32, 32, Some(ColorRgba8::WHITE));
+        doc.foreground = ColorRgba8::WHITE;
+        assert_eq!(
+            apply_smart_fill(&mut doc, (10.0, 10.0), GradientSettings::default()),
+            Ok(FillOutcome::Unchanged),
+            "spreading white over white changes no pixel"
+        );
+        assert!(
+            !doc.undo(),
+            "a smart fill that changes nothing must not push history"
+        );
+    }
+
+    #[test]
+    fn a_bucket_over_its_own_colour_is_a_no_op() {
+        let mut doc = CanvasDoc::new_blank("Same", 16, 16, Some(ColorRgba8::WHITE));
+        doc.foreground = ColorRgba8::WHITE;
+        assert_eq!(
+            apply_paint_bucket(&mut doc, 4, 4, GradientSettings::default()),
+            Ok(FillOutcome::Unchanged),
+            "filling white over white changes no pixel"
+        );
+        assert!(
+            !doc.undo(),
+            "a bucket that changes nothing must not push history"
+        );
+    }
+
+    #[test]
+    fn bucket_refuses_a_locked_transparent_seed() {
+        let mut doc = CanvasDoc::new_blank("Locked", 16, 16, Some(ColorRgba8::TRANSPARENT));
+        doc.active_layer_mut().unwrap().lock_alpha = true;
+        assert_eq!(
+            apply_paint_bucket(&mut doc, 4, 4, GradientSettings::default()),
+            Err(FillRefusal::LockedAlpha)
+        );
+        assert!(!doc.undo(), "a refused bucket must not push history");
+    }
+
+    #[test]
+    fn smart_fill_refuses_zero_opacity_like_the_other_modes() {
+        let mut doc = CanvasDoc::new_blank("Smart", 32, 32, Some(ColorRgba8::WHITE));
+        let cfg = GradientSettings {
+            opacity: 0.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            apply_smart_fill(&mut doc, (10.0, 10.0), cfg),
+            Err(FillRefusal::ZeroOpacity),
+            "every mode refuses a zero opacity the same way"
+        );
+        assert!(!doc.undo(), "a refused smart fill must not push history");
+    }
+
+    #[test]
     fn paint_bucket_contiguous_vs_global() {
         let mut doc = CanvasDoc::new_blank("Bucket", 40, 20, Some(ColorRgba8::WHITE));
         let tiles = &mut doc
@@ -735,7 +880,10 @@ mod tests {
             bucket_contiguous: true,
             ..Default::default()
         };
-        assert!(apply_paint_bucket(&mut doc, 5, 5, cfg));
+        assert_eq!(
+            apply_paint_bucket(&mut doc, 5, 5, cfg),
+            Ok(FillOutcome::Painted)
+        );
 
         let t = &doc.active_layer().unwrap().as_raster().unwrap().tiles;
         assert_eq!(t.get_pixel(5, 5), ColorRgba8::from_rgba(255, 0, 0, 255));
@@ -743,7 +891,10 @@ mod tests {
 
         assert!(doc.undo());
         cfg.bucket_contiguous = false;
-        assert!(apply_paint_bucket(&mut doc, 5, 5, cfg));
+        assert_eq!(
+            apply_paint_bucket(&mut doc, 5, 5, cfg),
+            Ok(FillOutcome::Painted)
+        );
         let t2 = &doc.active_layer().unwrap().as_raster().unwrap().tiles;
         assert_eq!(t2.get_pixel(30, 5), ColorRgba8::from_rgba(255, 0, 0, 255));
     }
@@ -774,7 +925,7 @@ mod tests {
             ..Default::default()
         };
         let filled = apply_smart_fill(&mut doc, (30.0, 30.0), cfg).unwrap();
-        assert!(filled > 0);
+        assert_eq!(filled, FillOutcome::Painted);
         let paint_tiles = &doc.layer(paint_id).unwrap().as_raster().unwrap().tiles;
         assert_eq!(
             paint_tiles.get_pixel(30, 30),
@@ -815,7 +966,7 @@ mod tests {
             ..Default::default()
         };
         let filled = apply_smart_fill(&mut doc, (30.0, 30.0), cfg).unwrap();
-        assert!(filled > 0);
+        assert_eq!(filled, FillOutcome::Painted);
         let paint_tiles = &doc.layer(paint_id).unwrap().as_raster().unwrap().tiles;
         assert_eq!(
             paint_tiles.get_pixel(30, 30),

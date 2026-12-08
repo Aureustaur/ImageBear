@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Fills now say why they painted nothing. Every fill mode, Edit > Fill, the Fill dialog and mask
+  fills share one refusal path, so a zero opacity, a locked-alpha pixel, a click without a drag or
+  a box outside the selection is reported in the status bar instead of doing nothing. A fill that
+  changes no pixel no longer adds an undo step.
+
 ## [2.0.9] - 2026-12-06
 
 ### Added

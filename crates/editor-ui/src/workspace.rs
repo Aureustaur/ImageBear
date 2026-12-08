@@ -9,11 +9,12 @@ use editor_core::{
 use egui::{Key, Modifiers};
 
 use crate::canvas_cache::{CanvasTextureCache, DEFAULT_TILE_TEXTURE_BUDGET_BYTES, ThumbnailCache};
+use crate::fill_status::{FillCommand, status_for};
 use crate::panels::dialogs::{
-    AdjustmentDialog, BlendingOptionsDialog, CanvasSizeDialog, FilterDialog, ImageSizeDialog,
-    SelectionFillDialog, SelectionStrokeDialog, show_adjustment_modal, show_blending_options_modal,
-    show_canvas_size_modal, show_fill_modal, show_filter_modal, show_image_size_modal,
-    show_stroke_modal,
+    AdjustmentDialog, BlendingOptionsDialog, CanvasSizeDialog, FillDialogOutcome, FilterDialog,
+    ImageSizeDialog, SelectionFillDialog, SelectionStrokeDialog, show_adjustment_modal,
+    show_blending_options_modal, show_canvas_size_modal, show_fill_modal, show_filter_modal,
+    show_image_size_modal, show_stroke_modal,
 };
 use crate::panels::menus::EditorMenuAction;
 use crate::panels::options_bar::{OptionsBarAction, ToolOptions, show_options_bar_with_tail};
@@ -1088,35 +1089,27 @@ impl EditorWorkspace {
         }
         if fill_foreground {
             let color = doc.foreground;
-            let on_mask = doc.paint_target == PaintTarget::LayerMask;
-            let filled = if on_mask {
-                doc.fill_selected_mask(color, 1.0)
+            let (command, result) = if doc.paint_target == PaintTarget::LayerMask {
+                (FillCommand::Mask, doc.fill_selected_mask(color, 1.0))
             } else {
-                doc.fill_selection(color, 1.0)
+                (FillCommand::Menu, doc.fill_selection(color, 1.0))
             };
-            self.status_message = Some(if filled {
-                "Filled with foreground color".to_string()
-            } else if on_mask {
-                "Fill needs a layer mask".to_string()
-            } else {
-                "Fill needs a raster layer".to_string()
-            });
+            self.status_message = Some(
+                status_for(command, result)
+                    .unwrap_or_else(|| "Filled with foreground color".to_string()),
+            );
         }
         if fill_background {
             let color = doc.background;
-            let on_mask = doc.paint_target == PaintTarget::LayerMask;
-            let filled = if on_mask {
-                doc.fill_selected_mask(color, 1.0)
+            let (command, result) = if doc.paint_target == PaintTarget::LayerMask {
+                (FillCommand::Mask, doc.fill_selected_mask(color, 1.0))
             } else {
-                doc.fill_selection(color, 1.0)
+                (FillCommand::Menu, doc.fill_selection(color, 1.0))
             };
-            self.status_message = Some(if filled {
-                "Filled with background color".to_string()
-            } else if on_mask {
-                "Fill needs a layer mask".to_string()
-            } else {
-                "Fill needs a raster layer".to_string()
-            });
+            self.status_message = Some(
+                status_for(command, result)
+                    .unwrap_or_else(|| "Filled with background color".to_string()),
+            );
         }
         if let Some(op) = trigger_open_adj {
             self.adjustment_dialog = AdjustmentDialog::open(doc, op);
@@ -1470,7 +1463,12 @@ impl EditorWorkspace {
             recorded_step = show_image_size_modal(ctx, doc, &mut self.image_size_dialog);
         }
         show_canvas_size_modal(ctx, doc, &mut self.canvas_size_dialog);
-        show_fill_modal(ctx, doc, &mut self.fill_dialog);
+        if let FillDialogOutcome::Filled(command, result) =
+            show_fill_modal(ctx, doc, &mut self.fill_dialog)
+            && let Some(message) = status_for(command, result)
+        {
+            self.status_message = Some(message);
+        }
         show_stroke_modal(ctx, doc, &mut self.stroke_dialog);
         recorded_step
     }
