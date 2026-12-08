@@ -42,6 +42,15 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.10" date="2026-12-07">
+      <description>
+        <p>
+          Updated repository URLs, Flatpak metadata, and release references for
+          the Aureustaur GitHub migration, and added HTTP redirect handling to
+          the optional update check so it follows transferred repository URLs.
+        </p>
+      </description>
+    </release>
     <release version="2.0.9" date="2026-12-06">
       <description>
         <p>

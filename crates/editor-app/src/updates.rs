@@ -19,6 +19,7 @@ const RELEASES_URL: &str = "https://github.com/Aureustaur/ImageBear/releases";
 pub const STARTUP_CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const IO_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_REDIRECTS: usize = 5;
 /// A release payload is a few kilobytes; anything past this is not a release list.
 const MAX_RESPONSE: usize = 512 * 1024;
 
@@ -102,27 +103,66 @@ fn query(current: &str) -> UpdateStatus {
     }
 }
 
-/// Fetches the latest release's tag and page URL.
+enum HttpResponse {
+    Body(Vec<u8>),
+    Redirect(String),
+}
+
+/// Fetches the latest release's tag and page URL, following GitHub HTTP redirects.
 fn fetch_latest_release() -> Result<(String, String), String> {
     let connector = native_tls::TlsConnector::new()
         .map_err(|err| format!("TLS is unavailable on this system: {err}"))?;
-    let address = (HOST, 443u16)
+    let mut host = HOST.to_string();
+    let mut path = LATEST_RELEASE_PATH.to_string();
+
+    for _ in 0..=MAX_REDIRECTS {
+        match fetch_once(&connector, &host, &path)? {
+            HttpResponse::Body(body) => {
+                let release: serde_json::Value = serde_json::from_slice(&body)
+                    .map_err(|err| format!("The release list could not be read: {err}"))?;
+                let tag = release
+                    .get("tag_name")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|tag| !tag.is_empty())
+                    .ok_or_else(|| "The latest release has no version tag.".to_string())?;
+                let url = release
+                    .get("html_url")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|url| url.starts_with("https://"))
+                    .unwrap_or(RELEASES_URL);
+                return Ok((tag.to_string(), url.to_string()));
+            }
+            HttpResponse::Redirect(location) => {
+                (host, path) = resolve_redirect(&host, &location)?;
+            }
+        }
+    }
+
+    Err("GitHub redirected too many times.".to_string())
+}
+
+fn fetch_once(
+    connector: &native_tls::TlsConnector,
+    host: &str,
+    path: &str,
+) -> Result<HttpResponse, String> {
+    let address = (host, 443u16)
         .to_socket_addrs()
-        .map_err(|err| format!("Cannot look up {HOST}: {err}"))?
+        .map_err(|err| format!("Cannot look up {host}: {err}"))?
         .next()
-        .ok_or_else(|| format!("Cannot look up {HOST}."))?;
+        .ok_or_else(|| format!("Cannot look up {host}."))?;
     let stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)
-        .map_err(|err| format!("Cannot reach {HOST}: {err}"))?;
+        .map_err(|err| format!("Cannot reach {host}: {err}"))?;
     // Timeouts are best-effort: a socket that refuses them still works with blocking reads.
     let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
     let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
     let mut tls = connector
-        .connect(HOST, stream)
+        .connect(host, stream)
         .map_err(|err| format!("The secure connection failed: {err}"))?;
 
     let request = format!(
-        "GET {LATEST_RELEASE_PATH} HTTP/1.1\r\n\
-         Host: {HOST}\r\n\
+        "GET {path} HTTP/1.1\r\n\
+         Host: {host}\r\n\
          User-Agent: ImageBear/{}\r\n\
          Accept: application/vnd.github+json\r\n\
          Connection: close\r\n\r\n",
@@ -149,24 +189,40 @@ fn fetch_latest_release() -> Result<(String, String), String> {
         }
     }
 
-    let body = response_body(&raw)?;
-    let release: serde_json::Value = serde_json::from_slice(&body)
-        .map_err(|err| format!("The release list could not be read: {err}"))?;
-    let tag = release
-        .get("tag_name")
-        .and_then(serde_json::Value::as_str)
-        .filter(|tag| !tag.is_empty())
-        .ok_or_else(|| "The latest release has no version tag.".to_string())?;
-    let url = release
-        .get("html_url")
-        .and_then(serde_json::Value::as_str)
-        .filter(|url| url.starts_with("https://"))
-        .unwrap_or(RELEASES_URL);
-    Ok((tag.to_string(), url.to_string()))
+    parse_response(&raw)
+}
+
+fn resolve_redirect(current_host: &str, location: &str) -> Result<(String, String), String> {
+    let location = location.trim();
+    if location.starts_with('/') {
+        return Ok((current_host.to_string(), location.to_string()));
+    }
+    let Some(rest) = location.strip_prefix("https://") else {
+        return Err("GitHub redirected to an unsupported URL.".to_string());
+    };
+    let (host_part, path) = match rest.find('/') {
+        Some(idx) => (&rest[..idx], &rest[idx..]),
+        None => (rest, "/"),
+    };
+    let host = host_part.trim();
+    if host.is_empty() {
+        return Err("GitHub redirected to an invalid URL.".to_string());
+    }
+    Ok((host.to_string(), path.to_string()))
 }
 
 /// Splits an HTTP/1.1 response into its body, enforcing a 200 and decoding chunked bodies.
+#[cfg_attr(not(test), allow(dead_code))]
 fn response_body(raw: &[u8]) -> Result<Vec<u8>, String> {
+    match parse_response(raw)? {
+        HttpResponse::Body(body) => Ok(body),
+        HttpResponse::Redirect(_) => {
+            Err("GitHub answered with an unexpected redirect.".to_string())
+        }
+    }
+}
+
+fn parse_response(raw: &[u8]) -> Result<HttpResponse, String> {
     let split = raw
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
@@ -184,6 +240,20 @@ fn response_body(raw: &[u8]) -> Result<Vec<u8>, String> {
         .ok_or_else(|| "The release list response had no status.".to_string())?;
     match status {
         200 => {}
+        301 | 302 | 303 | 307 | 308 => {
+            let location = head
+                .lines()
+                .skip(1)
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.trim()
+                        .eq_ignore_ascii_case("location")
+                        .then(|| value.trim())
+                        .filter(|v| !v.is_empty())
+                })
+                .ok_or_else(|| "GitHub redirected without a location header.".to_string())?;
+            return Ok(HttpResponse::Redirect(location.to_string()));
+        }
         403 | 429 => {
             return Err("GitHub refused the check; try again later.".to_string());
         }
@@ -198,11 +268,12 @@ fn response_body(raw: &[u8]) -> Result<Vec<u8>, String> {
                 .next()
                 .is_some_and(|value| value.to_ascii_lowercase().contains("chunked"))
     });
-    if chunked {
-        dechunk(body)
+    let decoded = if chunked {
+        dechunk(body)?
     } else {
-        Ok(body.to_vec())
-    }
+        body.to_vec()
+    };
+    Ok(HttpResponse::Body(decoded))
 }
 
 /// Collects the payload of a chunked body, stopping at the terminating zero-length chunk.
@@ -299,6 +370,66 @@ mod tests {
     fn reports_backend_errors() {
         let raw = b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n";
         assert!(response_body(raw).unwrap_err().contains("refused"));
+    }
+
+    #[test]
+    fn parses_redirect_responses() {
+        let moved = b"HTTP/1.1 301 Moved Permanently\r\nlocation: https://api.github.com/repositories/42/releases/latest\r\n\r\n";
+        match parse_response(moved).unwrap() {
+            HttpResponse::Redirect(loc) => {
+                assert_eq!(
+                    loc,
+                    "https://api.github.com/repositories/42/releases/latest"
+                );
+            }
+            HttpResponse::Body(_) => panic!("expected redirect"),
+        }
+
+        let permanent = b"HTTP/1.1 308 Permanent Redirect\r\nLocation: /repos/Aureustaur/ImageBear/releases/latest\r\n\r\n";
+        match parse_response(permanent).unwrap() {
+            HttpResponse::Redirect(loc) => {
+                assert_eq!(loc, "/repos/Aureustaur/ImageBear/releases/latest");
+            }
+            HttpResponse::Body(_) => panic!("expected redirect"),
+        }
+
+        let missing_loc = b"HTTP/1.1 302 Found\r\nContent-Length: 0\r\n\r\n";
+        assert!(parse_response(missing_loc).is_err());
+    }
+
+    #[test]
+    fn resolves_https_and_relative_redirects_and_rejects_http() {
+        assert_eq!(
+            resolve_redirect(
+                "api.github.com",
+                "https://api.github.com/repositories/42/releases/latest"
+            )
+            .unwrap(),
+            (
+                "api.github.com".to_string(),
+                "/repositories/42/releases/latest".to_string()
+            )
+        );
+        assert_eq!(
+            resolve_redirect("api.github.com", "https://example.com").unwrap(),
+            ("example.com".to_string(), "/".to_string())
+        );
+        assert_eq!(
+            resolve_redirect(
+                "api.github.com",
+                "/repos/Aureustaur/ImageBear/releases/latest"
+            )
+            .unwrap(),
+            (
+                "api.github.com".to_string(),
+                "/repos/Aureustaur/ImageBear/releases/latest".to_string()
+            )
+        );
+        assert!(
+            resolve_redirect("api.github.com", "http://api.github.com/releases").is_err(),
+            "plaintext HTTP redirects must be rejected"
+        );
+        assert!(resolve_redirect("api.github.com", "https://").is_err());
     }
 
     /// Opt-in: `cargo test -p editor-app live_check -- --ignored` makes the real request.

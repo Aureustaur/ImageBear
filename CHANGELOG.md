@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.10] - 2026-12-07
+
+### Changed
+
+- Updated GitHub repository URLs, AppStream/Flatpak metadata, and release links for the migration to `Aureustaur/ImageBear`.
+- Added HTTPS redirect handling (`301`, `302`, `303`, `307`, `308`, up to 5 hops) to `crates/editor-app/src/updates.rs` so update checks survive repository transfers.
+
 ## [2.0.9] - 2026-12-06
 
 ### Added
