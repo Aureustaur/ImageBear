@@ -60,13 +60,13 @@ jobs:
 
             ## Compatibility
 
-            - See the [ImageBear releases](https://github.com/morganlowe/ImageBear/releases)
+            - See the [ImageBear releases](https://github.com/Aureustaur/ImageBear/releases)
               for the current editor.
-            - See the [CutBear releases](https://github.com/morganlowe/CutBear/releases)
+            - See the [CutBear releases](https://github.com/Aureustaur/CutBear/releases)
               for the current cutter.
             - The crate retains the `editor_core` library name so existing consumers
               keep their imports. See the compatibility notes in the
-              [ImageBear repository](https://github.com/morganlowe/ImageBear/blob/main/COMPATIBILITY.md).
+              [ImageBear repository](https://github.com/Aureustaur/ImageBear/blob/main/COMPATIBILITY.md).
 
             ## Verification
 
@@ -79,7 +79,7 @@ jobs:
             Verify the crate provenance with:
 
             ```sh
-            gh attestation verify imagebear-editor-core-${{ steps.version.outputs.version }}.crate --repo morganlowe/ImageBear
+            gh attestation verify imagebear-editor-core-${{ steps.version.outputs.version }}.crate --repo Aureustaur/ImageBear
             ```
 
             ## License
@@ -88,7 +88,7 @@ jobs:
 
             ## Support
 
-            Report engine issues in the [ImageBear issue tracker](https://github.com/morganlowe/ImageBear/issues).
+            Report engine issues in the [ImageBear issue tracker](https://github.com/Aureustaur/ImageBear/issues).
           files: |
             target/package/*.crate
             target/package/SHA256SUMS.txt

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.10] - 2026-12-07
+
+### Changed
+
+- Updated GitHub repository URLs, AppStream/Flatpak metadata, and release links for the migration to `Aureustaur/ImageBear`.
+- Added HTTPS redirect handling (`301`, `302`, `303`, `307`, `308`, up to 5 hops) to `crates/editor-app/src/updates.rs` so update checks survive repository transfers.
+
 ## [2.0.9] - 2026-12-06
 
 ### Added
@@ -219,7 +226,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - CutBear is now a separate project with its own repository and releases.
-- CutBear moved to [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear) so the editor and cutter can be discovered, downloaded, and versioned independently.
+- CutBear moved to [github.com/Aureustaur/CutBear](https://github.com/Aureustaur/CutBear) so the editor and cutter can be discovered, downloaded, and versioned independently.
 - ImageBear releases now contain only the ImageBear desktop application. CutBear archives are no longer attached to ImageBear releases.
 - ImageBear's document engine remains in `editor-core`; CutBear consumes the tagged `v1.1.0` release instead of sharing ImageBear's workspace.
 
@@ -302,9 +309,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local-only by design: no generative AI, cloud APIs, accounts, telemetry, or network client.
 - File parsers, RPSD archive extraction, recovery snapshots, and atomic save paths are the primary security surfaces. See [SECURITY.md](SECURITY.md).
 
-[1.2.2]: https://github.com/morganlowe/ImageBear/releases/tag/v1.2.2
-[1.2.1]: https://github.com/morganlowe/ImageBear/releases/tag/v1.2.1
-[1.2.0]: https://github.com/morganlowe/ImageBear/releases/tag/v1.2.0
-[1.1.0]: https://github.com/morganlowe/ImageBear/releases/tag/v1.1.0
-[1.0.1]: https://github.com/morganlowe/ImageBear/releases/tag/v1.0.1
-[1.0.0]: https://github.com/morganlowe/ImageBear/releases/tag/v1.0.0
+[1.2.2]: https://github.com/Aureustaur/ImageBear/releases/tag/v1.2.2
+[1.2.1]: https://github.com/Aureustaur/ImageBear/releases/tag/v1.2.1
+[1.2.0]: https://github.com/Aureustaur/ImageBear/releases/tag/v1.2.0
+[1.1.0]: https://github.com/Aureustaur/ImageBear/releases/tag/v1.1.0
+[1.0.1]: https://github.com/Aureustaur/ImageBear/releases/tag/v1.0.1
+[1.0.0]: https://github.com/Aureustaur/ImageBear/releases/tag/v1.0.0

@@ -1,7 +1,7 @@
 #define MyAppName "ImageBear"
 #define MyAppVersion "@VERSION@"
 #define MyAppPublisher "Aureus K'Tharr"
-#define MyAppURL "https://github.com/morganlowe/ImageBear"
+#define MyAppURL "https://github.com/Aureustaur/ImageBear"
 #define MyAppExeName "imagebear.exe"
 
 [Setup]

@@ -4,7 +4,7 @@
 <dict>
   <key>CFBundleName</key><string>ImageBear</string>
   <key>CFBundleDisplayName</key><string>ImageBear</string>
-  <key>CFBundleIdentifier</key><string>com.morganlowe.imagebear</string>
+  <key>CFBundleIdentifier</key><string>com.aureustaur.imagebear</string>
   <key>CFBundleVersion</key><string>@VERSION@</string>
   <key>CFBundleShortVersionString</key><string>@VERSION@</string>
   <key>CFBundlePackageType</key><string>APPL</string>

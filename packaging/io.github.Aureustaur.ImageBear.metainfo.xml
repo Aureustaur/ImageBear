@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.morganlowe.ImageBear</id>
+  <id>io.github.Aureustaur.ImageBear</id>
   <name>ImageBear</name>
   <summary>Completely local raster and vector image editor with no account and no AI</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>Apache-2.0</project_license>
-  <developer id="io.github.morganlowe">
+  <developer id="io.github.Aureustaur">
     <name>Aureus K'Tharr</name>
   </developer>
   <description>
@@ -30,18 +30,27 @@
   <launchable type="desktop-id">imagebear.desktop</launchable>
   <screenshots>
     <screenshot type="default">
-      <image type="source">https://raw.githubusercontent.com/morganlowe/ImageBear/main/assets/screenshots/imagebear-editor.png</image>
+      <image type="source">https://raw.githubusercontent.com/Aureustaur/ImageBear/main/assets/screenshots/imagebear-editor.png</image>
       <caption>Editing a layered document in ImageBear</caption>
     </screenshot>
   </screenshots>
-  <url type="homepage">https://github.com/morganlowe/ImageBear</url>
-  <url type="bugtracker">https://github.com/morganlowe/ImageBear/issues</url>
-  <url type="vcs-browser">https://github.com/morganlowe/ImageBear</url>
+  <url type="homepage">https://github.com/Aureustaur/ImageBear</url>
+  <url type="bugtracker">https://github.com/Aureustaur/ImageBear/issues</url>
+  <url type="vcs-browser">https://github.com/Aureustaur/ImageBear</url>
   <provides>
     <binary>imagebear</binary>
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.10" date="2026-12-07">
+      <description>
+        <p>
+          Updated repository URLs, Flatpak metadata, and release references for
+          the Aureustaur GitHub migration, and added HTTP redirect handling to
+          the optional update check so it follows transferred repository URLs.
+        </p>
+      </description>
+    </release>
     <release version="2.0.9" date="2026-12-06">
       <description>
         <p>

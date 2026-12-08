@@ -218,8 +218,8 @@ issues_url="${repo_url}/issues"
   printf 'Review the changes below before replacing an existing install. Existing ImageBear projects and preferences are intended to carry over; see the [changelog](%s) for migration notes.\n\n' "$changelog_url"
 
   printf '## Related projects\n\n'
-  printf 'InkBear is the painting-focused app on the same editor core at [github.com/morganlowe/InkBear](https://github.com/morganlowe/InkBear).\n'
-  printf 'CutBear is the local-first cutter application and CLI at [github.com/morganlowe/CutBear](https://github.com/morganlowe/CutBear).\n\n'
+  printf 'InkBear is the painting-focused app on the same editor core at [github.com/Aureustaur/InkBear](https://github.com/Aureustaur/InkBear).\n'
+  printf 'CutBear is the local-first cutter application and CLI at [github.com/Aureustaur/CutBear](https://github.com/Aureustaur/CutBear).\n\n'
   printf -- '---\n\n'
 
   printf '## Changes\n\n'

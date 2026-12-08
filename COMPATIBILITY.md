@@ -1,7 +1,7 @@
 # Compatibility
 
-ImageBear, [InkBear](https://github.com/morganlowe/InkBear), and
-[CutBear](https://github.com/morganlowe/CutBear) share the `editor-core` document
+ImageBear, [InkBear](https://github.com/Aureustaur/InkBear), and
+[CutBear](https://github.com/Aureustaur/CutBear) share the `editor-core` document
 engine. The engine is versioned separately from the applications so application
 releases do not silently change document behavior.
 
@@ -68,8 +68,8 @@ Release archives from 1.2.2 and 0.1.2 onward also have GitHub build provenance.
 Verify an archive with:
 
 ```bash
-gh attestation verify imagebear-linux-x86_64.tar.gz --repo morganlowe/ImageBear
-gh attestation verify cutbear-linux-x86_64.tar.gz --repo morganlowe/CutBear
+gh attestation verify imagebear-linux-x86_64.tar.gz --repo Aureustaur/ImageBear
+gh attestation verify cutbear-linux-x86_64.tar.gz --repo Aureustaur/CutBear
 ```
 
 ## Updating CutBear's engine

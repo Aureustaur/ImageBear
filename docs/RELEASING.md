@@ -32,7 +32,7 @@
 
 ```sh
 sha256sum -c SHA256SUMS.txt
-gh attestation verify imagebear-linux-amd64.deb --repo morganlowe/ImageBear
+gh attestation verify imagebear-linux-amd64.deb --repo Aureustaur/ImageBear
 ```
 
 Repeat the attestation check for each platform asset. The Release workflow also
@@ -50,5 +50,5 @@ and Latest status. Draft-first is required so a partial upload is never locked.
 Engine tags use `editor-core-vX.Y.Z`. The engine workflow verifies the tag
 version, runs the engine tests, packages the crate, publishes checksums, and
 attests the crate. Keep the compatibility matrix and the release body aligned
-with ImageBear, [InkBear](https://github.com/morganlowe/InkBear), and
-[CutBear](https://github.com/morganlowe/CutBear) support.
+with ImageBear, [InkBear](https://github.com/Aureustaur/InkBear), and
+[CutBear](https://github.com/Aureustaur/CutBear) support.
