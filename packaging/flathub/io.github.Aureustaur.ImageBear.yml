@@ -1,7 +1,7 @@
-# Local build manifest. Build this file to package the checkout with the
-# vendored crates in cargo-sources.json; the Flathub staging manifest in
-# io.github.morganlowe.ImageBear.yml builds the published release archive.
-id: io.github.morganlowe.ImageBear
+# Flathub staging manifest. When submitting, copy this file and
+# cargo-sources.json to the root of the Flathub pull request. The release
+# archive already contains the app metainfo and cargo configuration.
+id: io.github.Aureustaur.ImageBear
 runtime: org.freedesktop.Sdk
 runtime-version: '26.08'
 sdk: org.freedesktop.Sdk
@@ -28,11 +28,14 @@ modules:
       - cargo build --release --locked --offline
       - install -Dm755 target/release/imagebear /app/bin/imagebear
       - install -Dm644 packaging/imagebear.desktop /app/share/applications/imagebear.desktop
-      - sed -i "s/^Icon=imagebear$/Icon=io.github.morganlowe.ImageBear/" /app/share/applications/imagebear.desktop
-      - install -Dm644 packaging/io.github.morganlowe.ImageBear.metainfo.xml /app/share/metainfo/io.github.morganlowe.ImageBear.metainfo.xml
+      - sed -i "s/^Icon=imagebear$/Icon=io.github.Aureustaur.ImageBear/" /app/share/applications/imagebear.desktop
+      - install -Dm644 packaging/io.github.Aureustaur.ImageBear.metainfo.xml /app/share/metainfo/io.github.Aureustaur.ImageBear.metainfo.xml
       - install -Dm644 assets/imagebear-icon.svg /app/share/icons/hicolor/scalable/apps/imagebear.svg
       - install -Dm644 assets/imagebear-icon.png /app/share/icons/hicolor/256x256/apps/imagebear.png
+    license-files:
+      - LICENSE
     sources:
-      - type: dir
-        path: ../..
+      - type: archive
+        url: https://github.com/morganlowe/ImageBear/archive/refs/tags/v2.0.9.tar.gz
+        sha256: c37d3fae1f8c028c4c15f52b5062dabd1212082bbeb7c6d719eac74cf27a070b
       - cargo-sources.json

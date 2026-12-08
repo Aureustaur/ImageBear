@@ -257,7 +257,7 @@ def check_sources() -> None:
     if missing:
         fail(f"packaging/imagebear.ico is missing sizes: {sorted(missing)}")
     read_desktop(ROOT / "packaging" / DESKTOP)
-    metainfo = ROOT / "packaging/io.github.morganlowe.ImageBear.metainfo.xml"
+    metainfo = ROOT / "packaging/io.github.Aureustaur.ImageBear.metainfo.xml"
     try:
         root = ElementTree.fromstring(metainfo.read_text(encoding="utf-8"))
         launchables = [
@@ -268,7 +268,7 @@ def check_sources() -> None:
     except (ElementTree.ParseError, UnicodeDecodeError) as error:
         fail(f"invalid metainfo: {error}")
 
-    flathub = ROOT / "packaging/flathub/io.github.morganlowe.ImageBear.yml"
+    flathub = ROOT / "packaging/flathub/io.github.Aureustaur.ImageBear.yml"
     text = flathub.read_text(encoding="utf-8")
     if "rename-icon: imagebear" not in text:
         fail("Flathub manifest does not rename the icon to imagebear")

@@ -6,13 +6,13 @@
 
   **Completely local raster and vector image editing in Rust. No account, no AI, no nonsense.**
 
-  [![Version: v2.0.9](https://img.shields.io/badge/Version-v2.0.9-success.svg)](https://github.com/morganlowe/ImageBear/releases)
+  [![Version: v2.0.9](https://img.shields.io/badge/Version-v2.0.9-success.svg)](https://github.com/Aureustaur/ImageBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
   [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS-orange.svg)](#install)
   [![Stack: Rust | egui](https://img.shields.io/badge/Stack-Rust_%7C_egui-red.svg)](#architecture)
   [![Local: No AI | No Telemetry](https://img.shields.io/badge/Local-No_AI_%7C_No_Telemetry-success.svg)](#why-imagebear)
 
-  [**Releases**](https://github.com/morganlowe/ImageBear/releases) · [**Report Bug**](https://github.com/morganlowe/ImageBear/issues) · [**Request Feature**](https://github.com/morganlowe/ImageBear/issues) · [**Security**](SECURITY.md)
+  [**Releases**](https://github.com/Aureustaur/ImageBear/releases) · [**Report Bug**](https://github.com/Aureustaur/ImageBear/issues) · [**Request Feature**](https://github.com/Aureustaur/ImageBear/issues) · [**Security**](SECURITY.md)
 
   ---
 
@@ -31,14 +31,14 @@ ImageBear is completely local: no account, no AI, no cloud APIs, no upload step,
 
 ## Which App Do I Need?
 
-ImageBear, [InkBear](https://github.com/morganlowe/InkBear), and [CutBear](https://github.com/morganlowe/CutBear) form the Bear family of local-first creative tools, sharing ImageBear's `editor-core` document engine with separate downloads and release notes:
+ImageBear, [InkBear](https://github.com/Aureustaur/InkBear), and [CutBear](https://github.com/Aureustaur/CutBear) form the Bear family of local-first creative tools, sharing ImageBear's `editor-core` document engine with separate downloads and release notes:
 
 | Goal | Application |
 | :--- | :--- |
 | Edit images, composites, vectors, text, and animation | **ImageBear** |
-| Paint and illustrate with a SAI or Clip Studio Paint style workspace | **[InkBear](https://github.com/morganlowe/InkBear)** |
+| Paint and illustrate with a SAI or Clip Studio Paint style workspace | **[InkBear](https://github.com/Aureustaur/InkBear)** |
 | Paint a piece, then finish it with image editing | Install both; save an RPSD in InkBear, then open it in ImageBear |
-| Cut vinyl, make signs, or send jobs to a plotter | **[CutBear](https://github.com/morganlowe/CutBear)** |
+| Cut vinyl, make signs, or send jobs to a plotter | **[CutBear](https://github.com/Aureustaur/CutBear)** |
 | Edit a design and then cut it | Install both; save an RPSD or PSD in ImageBear, then open it in CutBear |
 
 <!-- legacy names:start -->
@@ -54,7 +54,7 @@ registered as a legacy alias, so desktop file associations created before 2.0 ke
 
 PhotoBear 1.1.0 bundled the cutter workspace. Starting with 1.2.0, image editing and vinyl
 cutting are separate downloads. Install CutBear from its
-[releases page](https://github.com/morganlowe/CutBear/releases) if you need cutter features.
+[releases page](https://github.com/Aureustaur/CutBear/releases) if you need cutter features.
 
 On Windows, an upgrade keeps the existing install folder name; delete the old folder after
 installing if you want a clean directory. The Linux package replaces the old `photobear`
@@ -165,7 +165,7 @@ ImageBear preserves ICC color profiles for PNG, PSD, and RPSD outputs. Supported
 
 ### Prebuilt Releases
 
-Download ready-to-run builds from the [**GitHub Releases**](https://github.com/morganlowe/ImageBear/releases) page:
+Download ready-to-run builds from the [**GitHub Releases**](https://github.com/Aureustaur/ImageBear/releases) page:
 
 | Platform | Asset | Run |
 | :--- | :--- | :--- |
@@ -176,7 +176,7 @@ Download ready-to-run builds from the [**GitHub Releases**](https://github.com/m
 | Windows x86_64 (Portable) | `imagebear-windows-x86_64.zip` | Extract, then run `imagebear.exe` |
 | macOS Apple Silicon | `imagebear-macos-aarch64.zip` | Extract `ImageBear.app` and drag it to Applications |
 
-These archives are ImageBear builds. The painting-focused app is InkBear, with its own downloads at the [InkBear releases page](https://github.com/morganlowe/InkBear/releases). The release archives contain the desktop application; build from source to get the headless CLI.
+These archives are ImageBear builds. The painting-focused app is InkBear, with its own downloads at the [InkBear releases page](https://github.com/Aureustaur/InkBear/releases). The release archives contain the desktop application; build from source to get the headless CLI.
 
 <details>
 <summary><strong>Linux Desktop Integration, Wayland Drag-and-Drop &amp; macOS First Launch (Click to expand)</strong></summary>
@@ -184,7 +184,7 @@ These archives are ImageBear builds. The painting-focused app is InkBear, with i
 
 #### Linux Desktop Integration (`make install`)
 ```bash
-git clone https://github.com/morganlowe/ImageBear.git
+git clone https://github.com/Aureustaur/ImageBear.git
 cd ImageBear
 sudo make install
 ```
@@ -223,7 +223,7 @@ The macOS build is unsigned, so on first launch you may need to right-click `Ima
 ### Build and Run
 
 ```bash
-git clone https://github.com/morganlowe/ImageBear.git
+git clone https://github.com/Aureustaur/ImageBear.git
 cd ImageBear
 cargo run -p editor-app --release
 ```
@@ -379,7 +379,7 @@ No. ImageBear has zero generative AI, zero ML inference crates, zero telemetry, 
 <summary><strong>How does ImageBear work together with InkBear and CutBear?</strong></summary>
 <br />
 
-All three apps share ImageBear's `editor-core` engine and native RPSD layered format. Paint an illustration in [InkBear](https://github.com/morganlowe/InkBear), save as `.rpsd`, and open it directly in ImageBear for adjustments, filters, layer styles, or text — then save `.rpsd` or `.psd` and open it in [CutBear](https://github.com/morganlowe/CutBear) to send vector/text layers to a vinyl cutter. See [COMPATIBILITY.md](COMPATIBILITY.md) for the engine version contract.
+All three apps share ImageBear's `editor-core` engine and native RPSD layered format. Paint an illustration in [InkBear](https://github.com/Aureustaur/InkBear), save as `.rpsd`, and open it directly in ImageBear for adjustments, filters, layer styles, or text — then save `.rpsd` or `.psd` and open it in [CutBear](https://github.com/Aureustaur/CutBear) to send vector/text layers to a vinyl cutter. See [COMPATIBILITY.md](COMPATIBILITY.md) for the engine version contract.
 
 </details>
 
@@ -403,7 +403,7 @@ Upstream `winit` does not yet deliver external file drag-and-drop on Wayland; ru
 
 ## Contributing
 
-Bug reports, security reviews, and pull requests are welcome at [github.com/morganlowe/ImageBear](https://github.com/morganlowe/ImageBear).
+Bug reports, security reviews, and pull requests are welcome at [github.com/Aureustaur/ImageBear](https://github.com/Aureustaur/ImageBear).
 
 1. Fork the repository and create a feature branch.
 2. Keep `crates/editor-core` strictly free of `egui`, `eframe`, `rfd`, AI/ML crates, and network dependencies (see [GEMINI.md](GEMINI.md)).
@@ -413,7 +413,7 @@ Bug reports, security reviews, and pull requests are welcome at [github.com/morg
 
 ImageBear has no account system, telemetry, or AI, and no cloud service. Files are parsed and written locally. Its only network request is the opt-in update check, which asks GitHub for the latest release tag and sends nothing about the document. The highest-risk surfaces are the PSD, RPSD, SVG, image, and PDF parsers, plus the recovery snapshot and atomic save paths.
 
-Report a suspected vulnerability privately through [GitHub Security Advisories](https://github.com/morganlowe/ImageBear/security/advisories/new). See [SECURITY.md](SECURITY.md) for supported versions and scope.
+Report a suspected vulnerability privately through [GitHub Security Advisories](https://github.com/Aureustaur/ImageBear/security/advisories/new). See [SECURITY.md](SECURITY.md) for supported versions and scope.
 
 ---
 

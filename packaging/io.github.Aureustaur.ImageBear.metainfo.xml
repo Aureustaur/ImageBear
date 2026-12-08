@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.morganlowe.ImageBear</id>
+  <id>io.github.Aureustaur.ImageBear</id>
   <name>ImageBear</name>
   <summary>Completely local raster and vector image editor with no account and no AI</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>Apache-2.0</project_license>
-  <developer id="io.github.morganlowe">
+  <developer id="io.github.Aureustaur">
     <name>Aureus K'Tharr</name>
   </developer>
   <description>
