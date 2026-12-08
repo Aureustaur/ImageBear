@@ -3626,7 +3626,7 @@ impl ImageBearApp {
                         ui.weak("Check your connection, or open the releases page yourself.");
                         ui.hyperlink_to(
                             "Releases page",
-                            "https://github.com/morganlowe/ImageBear/releases",
+                            "https://github.com/Aureustaur/ImageBear/releases",
                         );
                     }
                     None => {
@@ -3703,7 +3703,7 @@ impl ImageBearApp {
                                 ui.hyperlink_to(
                                     commit,
                                     format!(
-                                        "https://github.com/morganlowe/ImageBear/commit/{commit}"
+                                        "https://github.com/Aureustaur/ImageBear/commit/{commit}"
                                     ),
                                 );
                                 if option_env!("IMAGEBEAR_GIT_DIRTY") == Some("1") {
@@ -3734,29 +3734,29 @@ impl ImageBearApp {
                             ui.label("Apache-2.0");
                             ui.hyperlink_to(
                                 "read it",
-                                "https://github.com/morganlowe/ImageBear/blob/main/LICENSE",
+                                "https://github.com/Aureustaur/ImageBear/blob/main/LICENSE",
                             );
                         });
                         ui.end_row();
 
                         ui.weak("Source");
                         ui.hyperlink_to(
-                            "github.com/morganlowe/ImageBear",
-                            "https://github.com/morganlowe/ImageBear",
+                            "github.com/Aureustaur/ImageBear",
+                            "https://github.com/Aureustaur/ImageBear",
                         );
                         ui.end_row();
 
                         ui.weak("Releases");
                         ui.hyperlink_to(
-                            "github.com/morganlowe/ImageBear/releases",
-                            "https://github.com/morganlowe/ImageBear/releases",
+                            "github.com/Aureustaur/ImageBear/releases",
+                            "https://github.com/Aureustaur/ImageBear/releases",
                         );
                         ui.end_row();
 
                         ui.weak("Issues");
                         ui.hyperlink_to(
-                            "github.com/morganlowe/ImageBear/issues",
-                            "https://github.com/morganlowe/ImageBear/issues",
+                            "github.com/Aureustaur/ImageBear/issues",
+                            "https://github.com/Aureustaur/ImageBear/issues",
                         );
                         ui.end_row();
                     });

@@ -13,8 +13,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
 const HOST: &str = "api.github.com";
-const LATEST_RELEASE_PATH: &str = "/repos/morganlowe/ImageBear/releases/latest";
-const RELEASES_URL: &str = "https://github.com/morganlowe/ImageBear/releases";
+const LATEST_RELEASE_PATH: &str = "/repos/Aureustaur/ImageBear/releases/latest";
+const RELEASES_URL: &str = "https://github.com/Aureustaur/ImageBear/releases";
 /// The startup setting asks GitHub at most this often, however many times the app is opened.
 pub const STARTUP_CHECK_INTERVAL_SECS: u64 = 24 * 60 * 60;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);

@@ -30,13 +30,13 @@
   <launchable type="desktop-id">imagebear.desktop</launchable>
   <screenshots>
     <screenshot type="default">
-      <image type="source">https://raw.githubusercontent.com/morganlowe/ImageBear/main/assets/screenshots/imagebear-editor.png</image>
+      <image type="source">https://raw.githubusercontent.com/Aureustaur/ImageBear/main/assets/screenshots/imagebear-editor.png</image>
       <caption>Editing a layered document in ImageBear</caption>
     </screenshot>
   </screenshots>
-  <url type="homepage">https://github.com/morganlowe/ImageBear</url>
-  <url type="bugtracker">https://github.com/morganlowe/ImageBear/issues</url>
-  <url type="vcs-browser">https://github.com/morganlowe/ImageBear</url>
+  <url type="homepage">https://github.com/Aureustaur/ImageBear</url>
+  <url type="bugtracker">https://github.com/Aureustaur/ImageBear/issues</url>
+  <url type="vcs-browser">https://github.com/Aureustaur/ImageBear</url>
   <provides>
     <binary>imagebear</binary>
   </provides>
