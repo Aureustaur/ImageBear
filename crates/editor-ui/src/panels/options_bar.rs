@@ -1068,6 +1068,7 @@ pub fn show_options_bar_with_tail(
                 ui.selectable_value(&mut opts.fill.mode, FillToolMode::PaintBucket, "Paint Bucket");
                 ui.selectable_value(&mut opts.fill.mode, FillToolMode::SmartFill, "Smart Fill");
                 ui.selectable_value(&mut opts.fill.mode, FillToolMode::Gradient, "Gradient");
+                ui.selectable_value(&mut opts.fill.mode, FillToolMode::Rect, "Box");
                 ui.separator();
                 if opts.fill.mode == FillToolMode::Gradient {
                     for gt in [
@@ -1081,7 +1082,8 @@ pub fn show_options_bar_with_tail(
                     }
                     ui.checkbox(&mut opts.fill.reverse, "Reverse");
                     ui.checkbox(&mut opts.fill.fg_to_transparent, "FG→Trans");
-                } else {
+                } else if opts.fill.mode != FillToolMode::Rect {
+                    // The box fills solid, so it has no tolerance to tune.
                     ui.label("Tolerance:");
                     let mut tol = opts.fill.bucket_tolerance as i32;
                     if ui.add(egui::DragValue::new(&mut tol).range(0..=255)).changed() {

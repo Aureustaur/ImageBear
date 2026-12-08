@@ -702,6 +702,7 @@ pub struct ViewportState {
     lasso_dragging: bool,
     patch_drag: Option<(Pos2, Pos2)>,
     gradient_drag: Option<(Pos2, Pos2)>,
+    box_drag: Option<(Pos2, Pos2)>,
     shape_drag: Option<(Pos2, Pos2)>,
     pen_points: Vec<AnchorPoint>,
     pen_dragging_handle: bool,
@@ -769,6 +770,7 @@ impl ViewportState {
             lasso_dragging: false,
             patch_drag: None,
             gradient_drag: None,
+            box_drag: None,
             shape_drag: None,
             pen_points: Vec::new(),
             pen_dragging_handle: false,
@@ -2513,6 +2515,37 @@ impl ViewportState {
                         }
                     }
                 }
+                FillToolMode::Rect => {
+                    if primary_pressed
+                        && let Some(pos) = pointer_pos
+                        && canvas_rect.contains(pos)
+                    {
+                        let dp = self.screen_to_doc(canvas_rect, pos);
+                        self.box_drag = Some((dp, dp));
+                    } else if primary_down
+                        && self.box_drag.is_some()
+                        && let Some(pos) = pointer_pos
+                    {
+                        let dp = self.screen_to_doc(canvas_rect, pos);
+                        if let Some((_, end)) = self.box_drag.as_mut() {
+                            *end = dp;
+                        }
+                    } else if primary_released && let Some((a, b)) = self.box_drag.take() {
+                        let rect = points_to_pixel_rect(a, b);
+                        if rect.w >= 1 && rect.h >= 1 {
+                            // A fill that quietly paints nothing leaves the user guessing
+                            // (most often a vector or adjustment layer is active), so say
+                            // why instead of dropping the released box on the floor.
+                            match box_fill_refusal(doc, rect, opts.fill.opacity) {
+                                Some(why) => *status_message = Some(why.to_string()),
+                                None => {
+                                    let color = doc.foreground;
+                                    doc.fill_rect(rect, color, opts.fill.opacity);
+                                }
+                            }
+                        }
+                    }
+                }
             },
             ToolId::VectorShape => {
                 if primary_pressed
@@ -3634,6 +3667,18 @@ impl ViewportState {
             );
         }
 
+        // Fill box drag preview
+        if let Some((a, b)) = self.box_drag {
+            let sa = self.doc_to_screen(canvas_rect, a);
+            let sb = self.doc_to_screen(canvas_rect, b);
+            painter.rect_stroke(
+                Rect::from_two_pos(sa, sb),
+                0.0,
+                Stroke::new(1.5, guide_cyan),
+                egui::StrokeKind::Outside,
+            );
+        }
+
         // Gradient tool drag vector preview
         if let Some((a, b)) = self.gradient_drag {
             let sa = self.doc_to_screen(canvas_rect, a);
@@ -4186,6 +4231,31 @@ fn sized_crop_rect(
     let x = x.clamp(0, (doc_w as i32 - w).max(0));
     let y = y.clamp(0, (doc_h as i32 - h).max(0));
     PixelRect::new(x, y, w as u32, h as u32)
+}
+
+/// Why a box fill would put no paint down, phrased for the status bar.
+///
+/// The fill only writes into a raster layer, inside the sheet and above zero
+/// opacity; when a vector or adjustment layer was active the drag used to do
+/// nothing at all and say nothing about it.
+fn box_fill_refusal(doc: &CanvasDoc, rect: PixelRect, opacity: f32) -> Option<&'static str> {
+    let paintable = doc
+        .layer(doc.active_layer_id)
+        .is_some_and(|layer| layer.as_raster().is_some());
+    if !paintable {
+        return Some("Box fill needs a raster layer");
+    }
+    if opacity <= 0.0 {
+        return Some("Box fill needs an opacity above 0 %");
+    }
+    let on_sheet = rect.x < doc.width as i32
+        && rect.y < doc.height as i32
+        && rect.x + rect.w as i32 > 0
+        && rect.y + rect.h as i32 > 0;
+    if !on_sheet {
+        return Some("Box fill needs the box on the sheet");
+    }
+    None
 }
 
 fn points_to_pixel_rect(a: Pos2, b: Pos2) -> PixelRect {
@@ -4745,5 +4815,41 @@ mod same_frame_click_tests {
             true,
         );
         assert_eq!(doc.foreground, ColorRgba8::WHITE);
+    }
+}
+
+#[cfg(test)]
+mod box_fill_tests {
+    use super::*;
+
+    #[test]
+    fn box_fill_says_why_a_layer_cannot_take_paint() {
+        let mut doc = CanvasDoc::new_blank("Box", 32, 32, Some(editor_core::ColorRgba8::WHITE));
+        let box_rect = PixelRect::new(4, 4, 8, 8);
+
+        assert_eq!(box_fill_refusal(&doc, box_rect, 1.0), None);
+        assert_eq!(
+            box_fill_refusal(&doc, box_rect, 0.0),
+            Some("Box fill needs an opacity above 0 %")
+        );
+        assert_eq!(
+            box_fill_refusal(&doc, PixelRect::new(40, 40, 4, 4), 1.0),
+            Some("Box fill needs the box on the sheet")
+        );
+
+        // A vector layer is active: there are no pixels for the box to fill.
+        doc.add_vector_layer(
+            "Shape",
+            VectorContent::Path {
+                path: VectorPath::rectangle(2.0, 2.0, 8.0, 8.0, 0.0),
+                fill: VectorFill::Solid(editor_core::ColorRgba8::WHITE),
+                stroke: None,
+            },
+            Affine2D::IDENTITY,
+        );
+        assert_eq!(
+            box_fill_refusal(&doc, box_rect, 1.0),
+            Some("Box fill needs a raster layer")
+        );
     }
 }

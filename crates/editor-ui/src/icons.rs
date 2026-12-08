@@ -414,6 +414,12 @@ pub fn draw_tool_icon(
                 painter.line_segment([pt(r, 0.76, 0.14), pt(r, 0.76, 0.34)], thin);
                 painter.line_segment([pt(r, 0.66, 0.24), pt(r, 0.86, 0.24)], thin);
             }
+            FillToolMode::Rect => {
+                // A dragged box that comes out solid: corners in, colour inside.
+                let box_r = Rect::from_min_max(pt(r, 0.20, 0.28), pt(r, 0.80, 0.72));
+                painter.rect_filled(box_r, 1.0, color);
+                painter.rect_stroke(box_r, 1.0, thin, egui::StrokeKind::Outside);
+            }
         },
         ToolId::BlurSharpen => {
             let drop = vec![

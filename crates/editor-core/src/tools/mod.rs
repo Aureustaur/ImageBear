@@ -4,7 +4,10 @@ pub mod fill;
 pub mod retouch;
 pub mod stroke;
 
-pub use fill::{FillToolMode, GradientSettings, GradientType, apply_gradient, apply_paint_bucket};
+pub use fill::{
+    FillToolMode, GradientSettings, GradientType, apply_gradient, apply_paint_bucket,
+    apply_smart_fill,
+};
 pub use retouch::{
     CloneSession, CloneStampSettings, DodgeBurnSession, DodgeBurnSettings, ExposureMode,
     EyedropperSampleSize, EyedropperSettings, FilterBrushMode, FilterBrushSession,

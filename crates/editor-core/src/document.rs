@@ -2522,7 +2522,32 @@ impl CanvasDoc {
     }
 
     /// Fills the active selection (or entire layer if empty) with `color` and `opacity`.
+    /// Fills the active selection (or the whole canvas) with `color` at `opacity`.
     pub fn fill_selection(&mut self, color: ColorRgba8, opacity: f32) -> bool {
+        self.fill_region(None, color, opacity, "Fill")
+    }
+
+    /// Fills a dragged box — the fill tool's rectangle mode.
+    ///
+    /// `rect` is in document pixels and is clamped to the canvas, so a box drawn
+    /// past the edge fills the part that is on the sheet. An active selection
+    /// still masks it. The whole box lands as a single undo step.
+    pub fn fill_rect(&mut self, rect: PixelRect, color: ColorRgba8, opacity: f32) -> bool {
+        if rect.w == 0 || rect.h == 0 {
+            return false;
+        }
+        self.fill_region(Some(rect), color, opacity, "Fill Box")
+    }
+
+    /// Shared body of the fill commands: blends `color` into the active raster
+    /// layer over `rect` (whole canvas when `None`), masked by the selection.
+    fn fill_region(
+        &mut self,
+        rect: Option<PixelRect>,
+        color: ColorRgba8,
+        opacity: f32,
+        label: &str,
+    ) -> bool {
         let id = self.active_layer_id;
         let has_sel = !self.selection.is_empty();
         let Some(layer) = self.layer(id) else {
@@ -2531,13 +2556,27 @@ impl CanvasDoc {
         if layer.as_raster().is_none() {
             return false;
         }
+        let linear = self.linear_blending;
+        let op = opacity.clamp(0.0, 1.0);
+        if op <= 0.0 {
+            return false;
+        }
+        let (x0, y0, x1, y1) = match rect {
+            Some(r) => (
+                r.x.max(0),
+                r.y.max(0),
+                (r.x + r.w as i32).min(self.width as i32),
+                (r.y + r.h as i32).min(self.height as i32),
+            ),
+            None => (0, 0, self.width as i32, self.height as i32),
+        };
+        if x1 <= x0 || y1 <= y0 {
+            return false;
+        }
+
         let before_layers = self.layers.clone();
         let before_active = self.active_layer_id;
         let before_target = self.paint_target;
-        let linear = self.linear_blending;
-        let op = opacity.clamp(0.0, 1.0);
-        let w = self.width;
-        let h = self.height;
 
         let src_f = color.to_f32();
         let Some(r) = find_layer_in_slice_mut(&mut self.layers, id).and_then(Layer::as_raster_mut)
@@ -2547,8 +2586,8 @@ impl CanvasDoc {
         let ox = r.offset_x;
         let oy = r.offset_y;
 
-        for y in 0..h as i32 {
-            for x in 0..w as i32 {
+        for y in y0..y1 {
+            for x in x0..x1 {
                 let sel_f = if has_sel {
                     self.selection.sample(x, y) as f32 / 255.0
                 } else {
@@ -2564,7 +2603,7 @@ impl CanvasDoc {
                 r.tiles.set_pixel(x - ox, y - oy, out.to_rgba8());
             }
         }
-        self.commit_tree_change("Fill", before_layers, before_active, before_target, true);
+        self.commit_tree_change(label, before_layers, before_active, before_target, true);
         true
     }
 
@@ -7108,5 +7147,75 @@ mod tests {
         );
         assert_eq!(flat[3], 255);
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn fill_rect_fills_only_inside_the_box_and_clamps_to_the_canvas() {
+        let mut doc = CanvasDoc::new_blank("Box", 32, 32, Some(ColorRgba8::TRANSPARENT));
+        let layer_id = doc.active_layer_id;
+        let red = ColorRgba8::from_rgba(255, 0, 0, 255);
+        let pixel = |doc: &CanvasDoc, x: i32, y: i32| {
+            doc.layer(layer_id)
+                .expect("layer")
+                .as_raster()
+                .expect("raster")
+                .tiles
+                .get_pixel(x, y)
+        };
+
+        // Straddles the bottom-left corner: the on-sheet part still fills.
+        assert!(doc.fill_rect(PixelRect::new(-4, 28, 12, 12), red, 1.0));
+        assert_eq!(pixel(&doc, 0, 31), red, "inside the clamped box");
+        assert_eq!(pixel(&doc, 7, 29), red, "inside the clamped box");
+        assert_eq!(
+            pixel(&doc, 8, 29),
+            ColorRgba8::TRANSPARENT,
+            "right of the box"
+        );
+        assert_eq!(pixel(&doc, 3, 27), ColorRgba8::TRANSPARENT, "above the box");
+
+        assert!(
+            !doc.fill_rect(PixelRect::new(40, 40, 4, 4), red, 1.0),
+            "a box entirely off the sheet fills nothing"
+        );
+        assert!(
+            !doc.fill_rect(PixelRect::new(2, 2, 0, 5), red, 1.0),
+            "an empty box fills nothing"
+        );
+    }
+
+    #[test]
+    fn fill_rect_respects_the_selection_and_undoes_as_one_step() {
+        let mut doc = CanvasDoc::new_blank("Box", 16, 16, Some(ColorRgba8::TRANSPARENT));
+        let layer_id = doc.active_layer_id;
+        let blue = ColorRgba8::from_rgba(0, 0, 255, 255);
+        let pixel = |doc: &CanvasDoc, x: i32, y: i32| {
+            doc.layer(layer_id)
+                .expect("layer")
+                .as_raster()
+                .expect("raster")
+                .tiles
+                .get_pixel(x, y)
+        };
+
+        doc.apply_marquee(
+            MarqueeMode::Rectangular,
+            PixelRect::new(4, 4, 4, 4),
+            SelectionOp::Replace,
+        );
+        assert!(doc.fill_rect(PixelRect::new(0, 0, 16, 16), blue, 1.0));
+        assert_eq!(pixel(&doc, 5, 5), blue, "inside the selection");
+        assert_eq!(
+            pixel(&doc, 1, 1),
+            ColorRgba8::TRANSPARENT,
+            "the box stops at the selection"
+        );
+
+        assert!(doc.undo());
+        assert_eq!(
+            pixel(&doc, 5, 5),
+            ColorRgba8::TRANSPARENT,
+            "one undo removes the whole box"
+        );
     }
 }

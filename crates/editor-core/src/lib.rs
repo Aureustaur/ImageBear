@@ -82,7 +82,7 @@ pub use tools::{
     HealingMode, HealingSession, HealingSettings, PathSelectMode, PathSelectSettings, PenSettings,
     PencilSettings, PressureSettings, StrokeMode, StrokeSession, ToneRange, ToolId,
     TypeToolSettings, VectorShapeKind, VectorShapeSettings, apply_gradient, apply_paint_bucket,
-    apply_patch_tool, poisson_blend_patch,
+    apply_patch_tool, apply_smart_fill, poisson_blend_patch,
 };
 pub use transform::{
     Anchor9, FreeTransformQuad, ResampleFilter, layer_content_bounds, raster_non_empty_bounds,
