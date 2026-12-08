@@ -882,6 +882,7 @@ dependencies = [
  "eframe",
  "egui",
  "imagebear-editor-core",
+ "imagebear-editor-ui",
  "native-tls",
  "rfd",
  "serde",
@@ -1838,6 +1839,16 @@ dependencies = [
  "serde",
  "serde_json",
  "zip",
+]
+
+[[package]]
+name = "imagebear-editor-ui"
+version = "2.0.9"
+dependencies = [
+ "egui",
+ "imagebear-editor-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
