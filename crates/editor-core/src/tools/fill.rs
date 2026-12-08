@@ -1,18 +1,27 @@
-//! Gradient (Linear, Radial, Angle, Reflected, Diamond) and Paint Bucket tools.
+//! Gradient (Linear, Radial, Angle, Reflected, Diamond), Paint Bucket, and Smart Fill tools.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use crate::blend::{BlendMode, blend_pixel_at};
 use crate::color::ColorF32;
+use crate::compositor::{CompositorScratch, FilterLayerCache, composite_tile_subrect_with_cache};
 use crate::document::CanvasDoc;
 use crate::history::{HistoryAction, HistoryEntry, LayerTileDiff};
+use crate::layer::LayerKind;
 use crate::tile::{PixelRect, Tile, TileCoord};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FillToolMode {
     Gradient,
     PaintBucket,
+    SmartFill,
+    /// Drag out a box and fill it with the foreground colour.
+    Rect,
+}
+
+fn default_smart_gap() -> u32 {
+    2
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -45,6 +54,8 @@ pub struct GradientSettings {
     pub fg_to_transparent: bool,
     pub bucket_tolerance: u8,
     pub bucket_contiguous: bool,
+    #[serde(default = "default_smart_gap")]
+    pub smart_gap: u32,
 }
 
 impl Default for GradientSettings {
@@ -57,6 +68,7 @@ impl Default for GradientSettings {
             fg_to_transparent: false,
             bucket_tolerance: 32,
             bucket_contiguous: true,
+            smart_gap: default_smart_gap(),
         }
     }
 }
@@ -379,6 +391,292 @@ pub fn apply_paint_bucket(
     true
 }
 
+const SMART_FILL_MAX_PIXELS: u64 = 24_000_000;
+
+/// Flood-fills the active raster layer using the full visible document composite as its boundary.
+///
+/// When `settings.smart_gap > 0`, hairline gaps in the visible outlines are closed with a
+/// morphological dilation/erosion pass before filling so colour stays inside line art drawn on
+/// other layers.
+pub fn apply_smart_fill(
+    doc: &mut CanvasDoc,
+    seed_pos: (f32, f32),
+    settings: GradientSettings,
+) -> Result<usize, String> {
+    let layer_id = doc.active_layer_id;
+    if !doc
+        .layer(layer_id)
+        .is_some_and(|layer| matches!(layer.kind, LayerKind::Raster(_)))
+    {
+        return Err("Select a raster layer for Smart Fill".to_string());
+    }
+
+    let opacity = settings.opacity.clamp(0.0, 1.0);
+    if opacity <= 0.0 {
+        return Ok(0);
+    }
+
+    let x0 = seed_pos.0.floor() as i32;
+    let y0 = seed_pos.1.floor() as i32;
+    if x0 < 0 || y0 < 0 || x0 >= doc.width as i32 || y0 >= doc.height as i32 {
+        return Err("The click is outside the artwork".to_string());
+    }
+
+    let selection_empty = doc.selection.is_empty();
+    if !selection_empty && doc.selection.sample(x0, y0) == 0 {
+        return Err("The click is outside the pixel selection".to_string());
+    }
+
+    let doc_bounds = PixelRect::new(0, 0, doc.width, doc.height);
+    let bounds = if selection_empty {
+        doc_bounds
+    } else {
+        doc.selection.bounds().intersect(doc_bounds)
+    };
+    if bounds.is_empty() {
+        return Ok(0);
+    }
+    if u64::from(bounds.w) * u64::from(bounds.h) > SMART_FILL_MAX_PIXELS {
+        return Err("The visible artwork is too large for a smart fill at this size".to_string());
+    }
+
+    let (width, height) = (bounds.w as usize, bounds.h as usize);
+    let mut composite = vec![0_u8; width * height * 4];
+    let mut scratch = CompositorScratch::new();
+    let cache = FilterLayerCache::new();
+    for coord in bounds.covered_tiles() {
+        let tile_doc = coord.pixel_rect().intersect(bounds);
+        if tile_doc.is_empty() {
+            continue;
+        }
+        let (ox, oy) = coord.pixel_origin();
+        let local = PixelRect::new(tile_doc.x - ox, tile_doc.y - oy, tile_doc.w, tile_doc.h);
+        let tile_bytes = composite_tile_subrect_with_cache(doc, coord, local, &mut scratch, &cache);
+        let row_bytes = tile_doc.w as usize * 4;
+        for row in 0..tile_doc.h as usize {
+            let dst_y = (tile_doc.y - bounds.y) as usize + row;
+            let dst_x = (tile_doc.x - bounds.x) as usize;
+            let dst_i = (dst_y * width + dst_x) * 4;
+            let src_i = row * row_bytes;
+            composite[dst_i..dst_i + row_bytes]
+                .copy_from_slice(&tile_bytes[src_i..src_i + row_bytes]);
+        }
+    }
+
+    let sx = (x0 - bounds.x) as usize;
+    let sy = (y0 - bounds.y) as usize;
+    let seed_idx = (sy * width + sx) * 4;
+    let seed = [
+        composite[seed_idx],
+        composite[seed_idx + 1],
+        composite[seed_idx + 2],
+        composite[seed_idx + 3],
+    ];
+    let tolerance = i32::from(settings.bucket_tolerance);
+    let mut barrier: Vec<bool> = composite
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|px| {
+            (i32::from(px[0]) - i32::from(seed[0])).abs() > tolerance
+                || (i32::from(px[1]) - i32::from(seed[1])).abs() > tolerance
+                || (i32::from(px[2]) - i32::from(seed[2])).abs() > tolerance
+                || (i32::from(px[3]) - i32::from(seed[3])).abs() > tolerance
+        })
+        .collect();
+
+    if settings.smart_gap > 0 {
+        let radius = (settings.smart_gap as usize).div_ceil(2).max(1);
+        let dilated = spread_mask(&barrier, width, height, radius, true);
+        barrier = spread_mask(&dilated, width, height, radius, false);
+    }
+
+    let start_index = sy * width + sx;
+    if barrier[start_index] {
+        return Err("That pixel is part of an outline; click inside an enclosed area".to_string());
+    }
+
+    let mut filled = vec![false; width * height];
+    let mut stack = vec![start_index];
+    filled[start_index] = true;
+    while let Some(at) = stack.pop() {
+        let x = (at % width) as i32;
+        let y = (at / width) as i32;
+        for (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+            if nx < 0 || ny < 0 || nx >= width as i32 || ny >= height as i32 {
+                continue;
+            }
+            let next = ny as usize * width + nx as usize;
+            if filled[next] || barrier[next] {
+                continue;
+            }
+            if !selection_empty && doc.selection.sample(bounds.x + nx, bounds.y + ny) == 0 {
+                continue;
+            }
+            filled[next] = true;
+            stack.push(next);
+        }
+    }
+
+    let linear_blending = doc.linear_blending;
+    let mut fill_col = doc.foreground.to_f32();
+    fill_col.a *= opacity;
+    let sel_clone = if selection_empty {
+        None
+    } else {
+        Some(doc.selection.clone())
+    };
+
+    let Some(layer) = doc.layer_mut(layer_id) else {
+        return Ok(0);
+    };
+    let lock_alpha = layer.lock_alpha;
+    let Some(raster) = layer.as_raster_mut() else {
+        return Ok(0);
+    };
+    let ox = raster.offset_x;
+    let oy = raster.offset_y;
+
+    let mut before_tiles: HashMap<TileCoord, Option<Arc<Tile>>> = HashMap::new();
+    let mut changed = 0usize;
+    let mut min_x = i32::MAX;
+    let mut min_y = i32::MAX;
+    let mut max_x = i32::MIN;
+    let mut max_y = i32::MIN;
+
+    for (at, &seen) in filled.iter().enumerate() {
+        if !seen {
+            continue;
+        }
+        let doc_x = bounds.x + (at % width) as i32;
+        let doc_y = bounds.y + (at / width) as i32;
+        let lx = doc_x - ox;
+        let ly = doc_y - oy;
+        let coord = TileCoord::from_pixel(lx, ly);
+        if let std::collections::hash_map::Entry::Vacant(e) = before_tiles.entry(coord) {
+            e.insert(raster.tiles.get_tile(coord).cloned());
+        }
+        let existing = raster.tiles.get_pixel(lx, ly);
+        let orig = existing.to_f32();
+        if lock_alpha && orig.a <= 0.0 {
+            continue;
+        }
+        let sel_a = match &sel_clone {
+            Some(s) => s.sample(doc_x, doc_y) as f32 / 255.0,
+            None => 1.0,
+        };
+        let mut src = fill_col;
+        src.a *= sel_a;
+        let mut blended =
+            blend_pixel_at(orig, src, BlendMode::Normal, linear_blending, doc_x, doc_y);
+        if lock_alpha {
+            blended.a = orig.a;
+        }
+        let out = blended.to_rgba8();
+        if out == existing {
+            continue;
+        }
+        raster.tiles.set_pixel(lx, ly, out);
+        changed += 1;
+        min_x = min_x.min(doc_x);
+        min_y = min_y.min(doc_y);
+        max_x = max_x.max(doc_x);
+        max_y = max_y.max(doc_y);
+    }
+
+    if changed == 0 {
+        return Ok(0);
+    }
+
+    let mut after_tiles = HashMap::with_capacity(before_tiles.len());
+    for &coord in before_tiles.keys() {
+        raster.tiles.prune_empty_tile(coord);
+        after_tiles.insert(coord, raster.tiles.get_tile(coord).cloned());
+    }
+
+    let dirty_rect = PixelRect::new(
+        min_x,
+        min_y,
+        (max_x - min_x + 1) as u32,
+        (max_y - min_y + 1) as u32,
+    );
+    doc.dirty.mark_rect(dirty_rect);
+    doc.history.push(HistoryEntry {
+        label: "Smart Fill".to_string(),
+        action: HistoryAction::TileEdit(LayerTileDiff {
+            layer_id,
+            before: before_tiles,
+            after: after_tiles,
+        }),
+        dirty_rect,
+    });
+    Ok(changed)
+}
+
+/// Grows (`dilate`) or shrinks (`erode`) a boolean mask by a square radius,
+/// horizontally then vertically, closing hairline gaps in fill boundaries.
+fn spread_mask(
+    mask: &[bool],
+    width: usize,
+    height: usize,
+    radius: usize,
+    dilate: bool,
+) -> Vec<bool> {
+    let mut horizontal = vec![false; mask.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let at = y * width + x;
+            let mut value = mask[at];
+            for offset in 1..=radius {
+                if x >= offset {
+                    let other = mask[at - offset];
+                    value = if dilate {
+                        value || other
+                    } else {
+                        value && other
+                    };
+                }
+                if x + offset < width {
+                    let other = mask[at + offset];
+                    value = if dilate {
+                        value || other
+                    } else {
+                        value && other
+                    };
+                }
+            }
+            horizontal[at] = value;
+        }
+    }
+    let mut vertical = vec![false; mask.len()];
+    for x in 0..width {
+        for y in 0..height {
+            let at = y * width + x;
+            let mut value = horizontal[at];
+            for offset in 1..=radius {
+                if y >= offset {
+                    let other = horizontal[(y - offset) * width + x];
+                    value = if dilate {
+                        value || other
+                    } else {
+                        value && other
+                    };
+                }
+                if y + offset < height {
+                    let other = horizontal[(y + offset) * width + x];
+                    value = if dilate {
+                        value || other
+                    } else {
+                        value && other
+                    };
+                }
+            }
+            vertical[at] = value;
+        }
+    }
+    vertical
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -448,5 +746,81 @@ mod tests {
         assert!(apply_paint_bucket(&mut doc, 5, 5, cfg));
         let t2 = &doc.active_layer().unwrap().as_raster().unwrap().tiles;
         assert_eq!(t2.get_pixel(30, 5), ColorRgba8::from_rgba(255, 0, 0, 255));
+    }
+
+    #[test]
+    fn smart_fill_stays_inside_line_art_on_another_layer_and_undoes() {
+        let mut doc = CanvasDoc::new_blank("Smart", 64, 64, Some(ColorRgba8::WHITE));
+        let line_id = doc.active_layer_id;
+        {
+            let tiles = &mut doc
+                .layer_mut(line_id)
+                .unwrap()
+                .as_raster_mut()
+                .unwrap()
+                .tiles;
+            tiles.fill_rect(PixelRect::new(16, 16, 32, 2), ColorRgba8::BLACK);
+            tiles.fill_rect(PixelRect::new(16, 46, 32, 2), ColorRgba8::BLACK);
+            tiles.fill_rect(PixelRect::new(16, 16, 2, 32), ColorRgba8::BLACK);
+            tiles.fill_rect(PixelRect::new(46, 16, 2, 32), ColorRgba8::BLACK);
+        }
+        let paint_id = doc.add_raster_layer("Colour");
+        doc.active_layer_id = paint_id;
+        doc.foreground = ColorRgba8::from_rgba(0, 120, 255, 255);
+
+        let cfg = GradientSettings {
+            mode: FillToolMode::SmartFill,
+            smart_gap: 0,
+            ..Default::default()
+        };
+        let filled = apply_smart_fill(&mut doc, (30.0, 30.0), cfg).unwrap();
+        assert!(filled > 0);
+        let paint_tiles = &doc.layer(paint_id).unwrap().as_raster().unwrap().tiles;
+        assert_eq!(
+            paint_tiles.get_pixel(30, 30),
+            ColorRgba8::from_rgba(0, 120, 255, 255)
+        );
+        assert_eq!(paint_tiles.get_pixel(5, 5), ColorRgba8::TRANSPARENT);
+
+        assert!(doc.undo());
+        let paint_tiles_after = &doc.layer(paint_id).unwrap().as_raster().unwrap().tiles;
+        assert_eq!(paint_tiles_after.get_pixel(30, 30), ColorRgba8::TRANSPARENT);
+    }
+
+    #[test]
+    fn smart_fill_gap_tolerance_closes_hairline_break() {
+        let mut doc = CanvasDoc::new_blank("SmartGap", 64, 64, Some(ColorRgba8::WHITE));
+        let line_id = doc.active_layer_id;
+        {
+            let tiles = &mut doc
+                .layer_mut(line_id)
+                .unwrap()
+                .as_raster_mut()
+                .unwrap()
+                .tiles;
+            tiles.fill_rect(PixelRect::new(16, 16, 32, 2), ColorRgba8::BLACK);
+            tiles.fill_rect(PixelRect::new(16, 46, 32, 2), ColorRgba8::BLACK);
+            tiles.fill_rect(PixelRect::new(16, 16, 2, 32), ColorRgba8::BLACK);
+            // Leave a 2 px gap at y=30..32 in the right wall.
+            tiles.fill_rect(PixelRect::new(46, 16, 2, 14), ColorRgba8::BLACK);
+            tiles.fill_rect(PixelRect::new(46, 32, 2, 16), ColorRgba8::BLACK);
+        }
+        let paint_id = doc.add_raster_layer("Colour");
+        doc.active_layer_id = paint_id;
+        doc.foreground = ColorRgba8::from_rgba(255, 80, 0, 255);
+
+        let cfg = GradientSettings {
+            mode: FillToolMode::SmartFill,
+            smart_gap: 3,
+            ..Default::default()
+        };
+        let filled = apply_smart_fill(&mut doc, (30.0, 30.0), cfg).unwrap();
+        assert!(filled > 0);
+        let paint_tiles = &doc.layer(paint_id).unwrap().as_raster().unwrap().tiles;
+        assert_eq!(
+            paint_tiles.get_pixel(30, 30),
+            ColorRgba8::from_rgba(255, 80, 0, 255)
+        );
+        assert_eq!(paint_tiles.get_pixel(55, 30), ColorRgba8::TRANSPARENT);
     }
 }

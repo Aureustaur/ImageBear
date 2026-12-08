@@ -251,6 +251,7 @@ pub fn show_tool_strip(
                                     (FillToolMode::PaintBucket, "Paint Bucket Tool"),
                                     (FillToolMode::SmartFill, "Smart Fill Tool"),
                                     (FillToolMode::Gradient, "Gradient Tool"),
+                                    (FillToolMode::Rect, "Box Fill Tool"),
                                 ] {
                                     if ui.selectable_label(opts.fill.mode == m, lbl).clicked() {
                                         opts.fill.mode = m;
