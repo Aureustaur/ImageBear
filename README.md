@@ -419,7 +419,7 @@ Report a suspected vulnerability privately through [GitHub Security Advisories](
 
 ## License & Acknowledgements
 
-Copyright © 2026 **Morgan Lowe**. Licensed under the **[Apache License, Version 2.0](LICENSE)**.
+Copyright © 2026 **Aureus K'Tharr**. Licensed under the **[Apache License, Version 2.0](LICENSE)**.
 
 ImageBear is an independent project and is not affiliated with, endorsed by, or sponsored by any other image editor vendor.
 
@@ -463,6 +463,6 @@ ImageBear is an independent project and is not affiliated with, endorsed by, or 
     <source media="(prefers-color-scheme: light)" srcset="assets/bear-built-logo-light.png" />
     <img src="assets/bear-built-logo-dark.png" alt="Bear Built" width="180" />
   </picture>
-  <p><strong>Created and Engineered by Morgan Lowe</strong></p>
+  <p><strong>Created and Engineered by Aureus K'Tharr</strong></p>
   <p><a href="#readme-top">↑ Back to top</a></p>
 </div>
