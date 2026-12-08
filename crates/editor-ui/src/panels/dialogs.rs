@@ -2,13 +2,14 @@
 //! Image Size, Canvas Size, and Selection Fill/Stroke.
 
 use editor_core::{
-    AdjustmentOp, Anchor9, BevelDirection, BlendMode, CanvasDoc, ColorRgba8, FilterOp, LayerId,
-    LayerKind, LayerStyles, PaintTarget, RecipeStep, ResampleFilter, StrokePosition, TileGrid,
-    apply_adjustment_commit, apply_adjustment_preview, apply_filter_commit, apply_filter_preview,
-    build_curve_lut, compute_layer_histogram,
+    AdjustmentOp, Anchor9, BevelDirection, BlendMode, CanvasDoc, ColorRgba8, FillOutcome,
+    FillRefusal, FilterOp, LayerId, LayerKind, LayerStyles, PaintTarget, RecipeStep,
+    ResampleFilter, StrokePosition, TileGrid, apply_adjustment_commit, apply_adjustment_preview,
+    apply_filter_commit, apply_filter_preview, build_curve_lut, compute_layer_histogram,
 };
 use egui::{Color32, Pos2, Sense, Stroke, pos2, vec2};
 
+use crate::fill_status::FillCommand;
 use crate::theme::current_palette;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1530,13 +1531,22 @@ impl SelectionFillDialog {
     }
 }
 
+/// What the Fill dialog did when the user pressed OK.
+pub enum FillDialogOutcome {
+    /// The dialog is still open, was cancelled, or nothing was applied.
+    Cancelled,
+    /// A fill ran, and may have something to say about it.
+    Filled(FillCommand, Result<FillOutcome, FillRefusal>),
+}
+
+/// Shows the Fill dialog; returns the fill it ran, if the user applied one.
 pub fn show_fill_modal(
     ctx: &egui::Context,
     doc: &mut CanvasDoc,
     dlg_slot: &mut Option<SelectionFillDialog>,
-) {
+) -> FillDialogOutcome {
     let Some(mut dlg) = dlg_slot.take() else {
-        return;
+        return FillDialogOutcome::Cancelled;
     };
     let mut open = true;
     let mut ok = false;
@@ -1573,14 +1583,19 @@ pub fn show_fill_modal(
 
     if ok {
         let color = ColorRgba8::from_array(dlg.color);
-        if doc.paint_target == PaintTarget::LayerMask {
-            doc.fill_selected_mask(color, dlg.opacity);
+        return if doc.paint_target == PaintTarget::LayerMask {
+            FillDialogOutcome::Filled(
+                FillCommand::Mask,
+                doc.fill_selected_mask(color, dlg.opacity),
+            )
         } else {
-            doc.fill_selection(color, dlg.opacity);
-        }
-    } else if !cancel && open {
+            FillDialogOutcome::Filled(FillCommand::Menu, doc.fill_selection(color, dlg.opacity))
+        };
+    }
+    if !cancel && open {
         *dlg_slot = Some(dlg);
     }
+    FillDialogOutcome::Cancelled
 }
 
 pub struct SelectionStrokeDialog {

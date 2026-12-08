@@ -2,6 +2,7 @@
 //! embeddable workspace controller) shared by ImageBear and CutBear.
 
 pub mod canvas_cache;
+pub mod fill_status;
 pub mod icons;
 pub mod panels;
 pub mod shortcuts;

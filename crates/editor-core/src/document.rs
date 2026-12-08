@@ -2439,7 +2439,9 @@ impl CanvasDoc {
             // A cut on the locked Background fills with the background color rather than
             // rejecting the command or punching transparent pixels into it.
             let background = self.background;
-            self.fill_selection(background, 1.0).then_some(payload)
+            self.fill_selection(background, 1.0)
+                .is_ok()
+                .then_some(payload)
         } else {
             self.delete_selected_pixels().then_some(payload)
         }
@@ -2521,9 +2523,12 @@ impl CanvasDoc {
         Some(self.insert_layer_near_active(layer, label.to_string(), true))
     }
 
-    /// Fills the active selection (or entire layer if empty) with `color` and `opacity`.
-    /// Fills the active selection (or the whole canvas) with `color` at `opacity`.
-    pub fn fill_selection(&mut self, color: ColorRgba8, opacity: f32) -> bool {
+    /// Fills the active selection, or the whole canvas when nothing is selected.
+    pub fn fill_selection(
+        &mut self,
+        color: ColorRgba8,
+        opacity: f32,
+    ) -> Result<FillOutcome, FillRefusal> {
         self.fill_region(None, color, opacity, "Fill")
     }
 
@@ -2531,10 +2536,16 @@ impl CanvasDoc {
     ///
     /// `rect` is in document pixels and is clamped to the canvas, so a box drawn
     /// past the edge fills the part that is on the sheet. An active selection
-    /// still masks it. The whole box lands as a single undo step.
-    pub fn fill_rect(&mut self, rect: PixelRect, color: ColorRgba8, opacity: f32) -> bool {
+    /// still masks it. The whole box lands as a single undo step; a box that
+    /// changes no pixel reports [`FillOutcome::Unchanged`] and adds no step.
+    pub fn fill_rect(
+        &mut self,
+        rect: PixelRect,
+        color: ColorRgba8,
+        opacity: f32,
+    ) -> Result<FillOutcome, FillRefusal> {
         if rect.w == 0 || rect.h == 0 {
-            return false;
+            return Err(FillRefusal::EmptyDrag);
         }
         self.fill_region(Some(rect), color, opacity, "Fill Box")
     }
@@ -2547,32 +2558,17 @@ impl CanvasDoc {
         color: ColorRgba8,
         opacity: f32,
         label: &str,
-    ) -> bool {
+    ) -> Result<FillOutcome, FillRefusal> {
+        if let Some(refusal) = self.fill_refusal(FillTarget::Rect(rect), opacity) {
+            return Err(refusal);
+        }
         let id = self.active_layer_id;
         let has_sel = !self.selection.is_empty();
-        let Some(layer) = self.layer(id) else {
-            return false;
-        };
-        if layer.as_raster().is_none() {
-            return false;
-        }
         let linear = self.linear_blending;
         let op = opacity.clamp(0.0, 1.0);
-        if op <= 0.0 {
-            return false;
-        }
-        let (x0, y0, x1, y1) = match rect {
-            Some(r) => (
-                r.x.max(0),
-                r.y.max(0),
-                (r.x + r.w as i32).min(self.width as i32),
-                (r.y + r.h as i32).min(self.height as i32),
-            ),
-            None => (0, 0, self.width as i32, self.height as i32),
-        };
-        if x1 <= x0 || y1 <= y0 {
-            return false;
-        }
+        let area = self.clamped_fill_rect(rect);
+        let (x0, y0) = (area.x, area.y);
+        let (x1, y1) = (area.x + area.w as i32, area.y + area.h as i32);
 
         let before_layers = self.layers.clone();
         let before_active = self.active_layer_id;
@@ -2581,11 +2577,12 @@ impl CanvasDoc {
         let src_f = color.to_f32();
         let Some(r) = find_layer_in_slice_mut(&mut self.layers, id).and_then(Layer::as_raster_mut)
         else {
-            return false;
+            return Err(FillRefusal::NoRasterLayer);
         };
         let ox = r.offset_x;
         let oy = r.offset_y;
 
+        let mut changed = false;
         for y in y0..y1 {
             for x in x0..x1 {
                 let sel_f = if has_sel {
@@ -2598,13 +2595,71 @@ impl CanvasDoc {
                 }
                 let mut s = src_f;
                 s.a *= sel_f * op;
-                let dst = r.tiles.get_pixel(x - ox, y - oy).to_f32();
-                let out = crate::blend::blend_pixel_at(dst, s, BlendMode::Normal, linear, x, y);
-                r.tiles.set_pixel(x - ox, y - oy, out.to_rgba8());
+                let dst = r.tiles.get_pixel(x - ox, y - oy);
+                let out =
+                    crate::blend::blend_pixel_at(dst.to_f32(), s, BlendMode::Normal, linear, x, y)
+                        .to_rgba8();
+                if out != dst {
+                    r.tiles.set_pixel(x - ox, y - oy, out);
+                    changed = true;
+                }
             }
         }
+        if !changed {
+            return Ok(FillOutcome::Unchanged);
+        }
         self.commit_tree_change(label, before_layers, before_active, before_target, true);
-        true
+        Ok(FillOutcome::Painted)
+    }
+
+    /// Why a fill over `target` at `opacity` would paint nothing.
+    ///
+    /// The fill commands ask this before touching tiles, so a refusal comes back
+    /// as a [`FillRefusal`] instead of a fill that silently paints nothing.
+    pub(crate) fn fill_refusal(&self, target: FillTarget, opacity: f32) -> Option<FillRefusal> {
+        if self
+            .layer(self.active_layer_id)
+            .and_then(Layer::as_raster)
+            .is_none()
+        {
+            return Some(FillRefusal::NoRasterLayer);
+        }
+        if opacity.clamp(0.0, 1.0) <= 0.0 {
+            return Some(FillRefusal::ZeroOpacity);
+        }
+        let has_sel = !self.selection.is_empty();
+        match target {
+            FillTarget::Rect(rect) => {
+                let area = self.clamped_fill_rect(rect);
+                if area.is_empty() {
+                    return Some(FillRefusal::OffSheet);
+                }
+                if has_sel && self.selection.bounds().intersect(area).is_empty() {
+                    return Some(FillRefusal::OutsideSelection);
+                }
+            }
+            FillTarget::Seed((x, y)) => {
+                if x < 0 || y < 0 || x >= self.width as i32 || y >= self.height as i32 {
+                    return Some(FillRefusal::OffSheet);
+                }
+                if has_sel && self.selection.sample(x, y) == 0 {
+                    return Some(FillRefusal::OutsideSelection);
+                }
+            }
+        }
+        None
+    }
+
+    /// `rect` — the whole sheet when `None` — clipped to the sheet.
+    fn clamped_fill_rect(&self, rect: Option<PixelRect>) -> PixelRect {
+        let Some(rect) = rect else {
+            return PixelRect::new(0, 0, self.width, self.height);
+        };
+        let x0 = rect.x.max(0);
+        let y0 = rect.y.max(0);
+        let x1 = (rect.x + rect.w as i32).min(self.width as i32).max(x0);
+        let y1 = (rect.y + rect.h as i32).min(self.height as i32).max(y0);
+        PixelRect::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32)
     }
 
     /// Strokes along the active selection border (or document boundary) with `color`, `width` px, and `opacity`.
@@ -3099,8 +3154,12 @@ impl CanvasDoc {
     }
 
     /// Fills the active mask with `color`'s luminance, inside the selection when one exists.
-    /// This is the mask counterpart of [`Self::fill_selection`].
-    pub fn fill_selected_mask(&mut self, color: ColorRgba8, opacity: f32) -> bool {
+    /// This is the mask counterpart of [`Self::fill_selection`], refusals included.
+    pub fn fill_selected_mask(
+        &mut self,
+        color: ColorRgba8,
+        opacity: f32,
+    ) -> Result<FillOutcome, FillRefusal> {
         self.fill_mask_selection(color, opacity, "Fill Mask Selection")
     }
 
@@ -3112,10 +3171,18 @@ impl CanvasDoc {
             return false;
         }
         let color = self.background;
-        self.fill_mask_selection(color, 1.0, "Delete Mask Selection")
+        matches!(
+            self.fill_mask_selection(color, 1.0, "Delete Mask Selection"),
+            Ok(FillOutcome::Painted)
+        )
     }
 
-    fn fill_mask_selection(&mut self, color: ColorRgba8, opacity: f32, label: &str) -> bool {
+    fn fill_mask_selection(
+        &mut self,
+        color: ColorRgba8,
+        opacity: f32,
+        label: &str,
+    ) -> Result<FillOutcome, FillRefusal> {
         let doc_bounds = PixelRect::new(0, 0, self.width, self.height);
         let has_selection = !self.selection.is_empty();
         let sel_bounds = if has_selection {
@@ -3124,7 +3191,7 @@ impl CanvasDoc {
             doc_bounds
         };
         if sel_bounds.is_empty() {
-            return false;
+            return Err(FillRefusal::OffSheet);
         }
         let layer_id = self.active_layer_id;
         let sel_clone = self.selection.clone();
@@ -3132,16 +3199,20 @@ impl CanvasDoc {
         let fill = ((0.299 * color_f.r + 0.587 * color_f.g + 0.114 * color_f.b).clamp(0.0, 1.0)
             * 255.0)
             .round() as u8;
-        let op = opacity.clamp(0.0, 1.0) * (color.a as f32 / 255.0);
-        if op <= 0.0 {
-            return false;
+        if opacity <= 0.0 {
+            return Err(FillRefusal::ZeroOpacity);
         }
+        let op = opacity.clamp(0.0, 1.0) * (color.a as f32 / 255.0);
         let Some(layer) = self.layer_mut(layer_id) else {
-            return false;
+            return Err(FillRefusal::NoRasterLayer);
         };
         let Some(mask) = layer.mask.as_mut() else {
-            return false;
+            return Err(FillRefusal::NoMask);
         };
+        if op <= 0.0 {
+            // A fully transparent colour paints nothing; that is not a refusal.
+            return Ok(FillOutcome::Unchanged);
+        }
 
         let mut before = HashMap::new();
         let mut changed = false;
@@ -3171,7 +3242,7 @@ impl CanvasDoc {
             }
         }
         if !changed {
-            return false;
+            return Ok(FillOutcome::Unchanged);
         }
 
         let mut after = HashMap::with_capacity(before.len());
@@ -3189,7 +3260,7 @@ impl CanvasDoc {
             }),
             dirty_rect: sel_bounds,
         });
-        true
+        Ok(FillOutcome::Painted)
     }
 
     /// Crops the document to `rect`, optionally deleting pixels outside the crop box.
@@ -3724,7 +3795,8 @@ impl CanvasDoc {
         true
     }
 
-    /// Restores a saved selection as one undoable replacement of the current selection.
+    /// Restores a saved selection as one undoable replacement of the current
+    /// selection. A saved selection that misses this sheet restores as nothing.
     pub fn load_selection(&mut self, name: &str) -> bool {
         let Some(saved) = self
             .saved_selections
@@ -3735,9 +3807,19 @@ impl CanvasDoc {
             return false;
         };
         let before = self.selection.clone();
-        self.selection = saved.selection;
+        let mut selection = saved.selection;
+        // A selection saved on a larger canvas may not reach this one at all;
+        // keeping it would leave every masked command working on nothing.
+        let sheet = PixelRect::new(0, 0, self.width, self.height);
+        if selection.bounds().intersect(sheet).is_empty() {
+            selection.clear();
+        }
+        self.selection = selection;
         self.selection.bump_revision();
-        self.commit_selection_change("Load Selection", before);
+        // Loading nothing over nothing leaves nothing to undo.
+        if !before.is_empty() || !self.selection.is_empty() {
+            self.commit_selection_change("Load Selection", before);
+        }
         true
     }
 
@@ -5619,6 +5701,50 @@ fn compose_affine(outer: Affine2D, inner: Affine2D) -> Affine2D {
     }
 }
 
+/// The area a fill covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FillTarget {
+    /// A rectangle in document pixels; `None` means the whole sheet.
+    Rect(Option<PixelRect>),
+    /// A paint-bucket or smart-fill seed in document pixels.
+    Seed((i32, i32)),
+}
+
+/// Why a fill would leave the layer untouched.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillRefusal {
+    /// The active layer holds no pixels: a vector or adjustment layer, a group,
+    /// or no layer at all.
+    NoRasterLayer,
+    /// The opacity is zero, so nothing would be blended.
+    ZeroOpacity,
+    /// The area falls entirely off the sheet.
+    OffSheet,
+    /// The area falls entirely outside the active selection.
+    OutsideSelection,
+    /// The smart fill's seed sits on an outline, which it cannot spread from.
+    OnOutline,
+    /// The area is larger than a smart fill will scan.
+    TooLarge,
+    /// The drag has no length, so a gradient has no direction.
+    EmptyDrag,
+    /// The seed is transparent on a layer that locks alpha, so nothing can be
+    /// written there.
+    LockedAlpha,
+    /// The target is a layer mask but the layer has no mask to fill.
+    NoMask,
+}
+
+/// What a fill command did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillOutcome {
+    /// At least one pixel changed.
+    Painted,
+    /// The fill ran over its area, but every pixel already held the colour it
+    /// would have received, so nothing changed and no undo step was pushed.
+    Unchanged,
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -5915,7 +6041,10 @@ mod tests {
         );
 
         assert!(doc.deselect());
-        assert!(doc.fill_selected_mask(ColorRgba8::BLACK, 1.0));
+        assert_eq!(
+            doc.fill_selected_mask(ColorRgba8::BLACK, 1.0),
+            Ok(FillOutcome::Painted)
+        );
         assert_eq!(
             doc.layer(top)
                 .and_then(|l| l.mask.as_ref())
@@ -6664,7 +6793,10 @@ mod tests {
             SelectionOp::Replace,
         );
         let fill_layer = doc.add_raster_layer("FillSrc");
-        assert!(doc.fill_selection(ColorRgba8::from_rgba(10, 20, 30, 255), 1.0));
+        assert!(
+            doc.fill_selection(ColorRgba8::from_rgba(10, 20, 30, 255), 1.0)
+                .is_ok()
+        );
         assert!(doc.layer_via_cut().is_some());
         assert_eq!(
             doc.layer(fill_layer)
@@ -7150,6 +7282,168 @@ mod tests {
     }
 
     #[test]
+    fn fill_refusal_names_the_rule_that_stops_a_fill() {
+        let mut doc = CanvasDoc::new_blank("Fill", 32, 32, Some(ColorRgba8::WHITE));
+        let box_rect = PixelRect::new(4, 4, 8, 8);
+
+        assert_eq!(
+            doc.fill_refusal(FillTarget::Rect(Some(box_rect)), 1.0),
+            None
+        );
+        assert_eq!(doc.fill_refusal(FillTarget::Seed((6, 6)), 1.0), None);
+        assert_eq!(
+            doc.fill_refusal(FillTarget::Rect(Some(box_rect)), 0.0),
+            Some(FillRefusal::ZeroOpacity)
+        );
+        assert_eq!(
+            doc.fill_refusal(FillTarget::Rect(Some(PixelRect::new(40, 40, 4, 4))), 1.0),
+            Some(FillRefusal::OffSheet)
+        );
+        assert_eq!(
+            doc.fill_refusal(FillTarget::Seed((40, 40)), 1.0),
+            Some(FillRefusal::OffSheet)
+        );
+
+        doc.apply_marquee(
+            MarqueeMode::Rectangular,
+            PixelRect::new(20, 20, 4, 4),
+            SelectionOp::Replace,
+        );
+        assert_eq!(
+            doc.fill_refusal(FillTarget::Seed((6, 6)), 1.0),
+            Some(FillRefusal::OutsideSelection)
+        );
+        assert_eq!(
+            doc.fill_refusal(FillTarget::Rect(Some(box_rect)), 1.0),
+            Some(FillRefusal::OutsideSelection)
+        );
+
+        doc.add_vector_layer(
+            "Shape",
+            crate::vector::VectorContent::Path {
+                path: crate::vector::VectorPath::rectangle(2.0, 2.0, 8.0, 8.0, 0.0),
+                fill: crate::vector::VectorFill::Solid(ColorRgba8::WHITE),
+                stroke: None,
+            },
+            crate::vector::Affine2D::IDENTITY,
+        );
+        assert_eq!(
+            doc.fill_refusal(FillTarget::Seed((22, 22)), 1.0),
+            Some(FillRefusal::NoRasterLayer)
+        );
+    }
+
+    #[test]
+    fn a_mask_fill_that_changes_nothing_pushes_no_undo_step() {
+        let mut doc = CanvasDoc::new_blank("MaskNoop", 16, 16, Some(ColorRgba8::WHITE));
+        let top = doc.add_raster_layer("Top");
+        assert!(doc.add_layer_mask(top, true));
+        let steps = doc.history.entries().len();
+
+        assert_eq!(
+            doc.fill_selected_mask(ColorRgba8::WHITE, 1.0),
+            Ok(FillOutcome::Unchanged),
+            "the mask is already white, so filling it white changes nothing"
+        );
+        assert_eq!(
+            doc.fill_selected_mask(ColorRgba8::TRANSPARENT, 1.0),
+            Ok(FillOutcome::Unchanged),
+            "a transparent colour paints nothing, as on a layer"
+        );
+        assert_eq!(
+            doc.fill_selected_mask(ColorRgba8::WHITE, 0.0),
+            Err(FillRefusal::ZeroOpacity),
+            "the slider at zero is still a refusal"
+        );
+        assert_eq!(
+            doc.history.entries().len(),
+            steps,
+            "neither empty mask fill may push an undo step"
+        );
+    }
+
+    #[test]
+    fn a_mask_fill_names_its_own_refusals() {
+        let mut doc = CanvasDoc::new_blank("NoMask", 16, 16, Some(ColorRgba8::WHITE));
+        assert_eq!(
+            doc.fill_selected_mask(ColorRgba8::BLACK, 1.0),
+            Err(FillRefusal::NoMask),
+            "a layer without a mask has nothing to fill"
+        );
+
+        let top = doc.add_raster_layer("Top");
+        assert!(doc.add_layer_mask(top, true));
+        assert_eq!(
+            doc.fill_selected_mask(ColorRgba8::BLACK, 0.0),
+            Err(FillRefusal::ZeroOpacity),
+            "a mask fill answers zero opacity like every other fill"
+        );
+        assert_eq!(
+            doc.fill_selected_mask(ColorRgba8::BLACK, 1.0),
+            Ok(FillOutcome::Painted)
+        );
+    }
+
+    #[test]
+    fn a_box_outside_the_selection_is_refused_without_an_undo_step() {
+        let mut doc = CanvasDoc::new_blank("Box", 32, 32, Some(ColorRgba8::WHITE));
+        doc.apply_marquee(
+            MarqueeMode::Rectangular,
+            PixelRect::new(4, 4, 4, 4),
+            SelectionOp::Replace,
+        );
+        let steps = doc.history.entries().len();
+        assert_eq!(
+            doc.fill_rect(PixelRect::new(20, 20, 4, 4), ColorRgba8::BLACK, 1.0),
+            Err(FillRefusal::OutsideSelection)
+        );
+        assert_eq!(
+            doc.history.entries().len(),
+            steps,
+            "a box the selection excludes must not push an undo step"
+        );
+    }
+
+    #[test]
+    fn loading_a_selection_from_a_larger_canvas_does_not_keep_an_off_sheet_one() {
+        let mut doc = CanvasDoc::new_blank("Saved", 64, 64, Some(ColorRgba8::WHITE));
+        doc.apply_marquee(
+            MarqueeMode::Rectangular,
+            PixelRect::new(40, 40, 16, 16),
+            SelectionOp::Replace,
+        );
+        assert!(doc.save_selection("corner"));
+        assert!(doc.resize_canvas(32, 32, Anchor9::TopLeft));
+        assert!(
+            doc.selection.is_empty(),
+            "resizing clears the live selection"
+        );
+
+        assert!(doc.load_selection("corner"));
+        assert!(
+            doc.selection.is_empty(),
+            "a saved selection that misses the sheet selects nothing"
+        );
+    }
+
+    #[test]
+    fn a_fill_that_changes_nothing_reports_it_and_leaves_no_undo_step() {
+        let mut doc = CanvasDoc::new_blank("Same", 16, 16, Some(ColorRgba8::WHITE));
+        assert_eq!(
+            doc.fill_selection(ColorRgba8::WHITE, 1.0),
+            Ok(FillOutcome::Unchanged),
+            "filling white over white changes no pixel"
+        );
+        assert!(!doc.undo(), "an empty fill must not push history");
+
+        assert_eq!(
+            doc.fill_rect(PixelRect::new(2, 2, 4, 4), ColorRgba8::WHITE, 1.0),
+            Ok(FillOutcome::Unchanged)
+        );
+        assert!(!doc.undo(), "an empty box must not push history");
+    }
+
+    #[test]
     fn fill_rect_fills_only_inside_the_box_and_clamps_to_the_canvas() {
         let mut doc = CanvasDoc::new_blank("Box", 32, 32, Some(ColorRgba8::TRANSPARENT));
         let layer_id = doc.active_layer_id;
@@ -7164,7 +7458,10 @@ mod tests {
         };
 
         // Straddles the bottom-left corner: the on-sheet part still fills.
-        assert!(doc.fill_rect(PixelRect::new(-4, 28, 12, 12), red, 1.0));
+        assert_eq!(
+            doc.fill_rect(PixelRect::new(-4, 28, 12, 12), red, 1.0),
+            Ok(FillOutcome::Painted)
+        );
         assert_eq!(pixel(&doc, 0, 31), red, "inside the clamped box");
         assert_eq!(pixel(&doc, 7, 29), red, "inside the clamped box");
         assert_eq!(
@@ -7174,12 +7471,14 @@ mod tests {
         );
         assert_eq!(pixel(&doc, 3, 27), ColorRgba8::TRANSPARENT, "above the box");
 
-        assert!(
-            !doc.fill_rect(PixelRect::new(40, 40, 4, 4), red, 1.0),
+        assert_eq!(
+            doc.fill_rect(PixelRect::new(40, 40, 4, 4), red, 1.0),
+            Err(FillRefusal::OffSheet),
             "a box entirely off the sheet fills nothing"
         );
-        assert!(
-            !doc.fill_rect(PixelRect::new(2, 2, 0, 5), red, 1.0),
+        assert_eq!(
+            doc.fill_rect(PixelRect::new(2, 2, 0, 5), red, 1.0),
+            Err(FillRefusal::EmptyDrag),
             "an empty box fills nothing"
         );
     }
@@ -7203,7 +7502,10 @@ mod tests {
             PixelRect::new(4, 4, 4, 4),
             SelectionOp::Replace,
         );
-        assert!(doc.fill_rect(PixelRect::new(0, 0, 16, 16), blue, 1.0));
+        assert_eq!(
+            doc.fill_rect(PixelRect::new(0, 0, 16, 16), blue, 1.0),
+            Ok(FillOutcome::Painted)
+        );
         assert_eq!(pixel(&doc, 5, 5), blue, "inside the selection");
         assert_eq!(
             pixel(&doc, 1, 1),
