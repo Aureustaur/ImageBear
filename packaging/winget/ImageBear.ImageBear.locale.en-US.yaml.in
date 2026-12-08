@@ -2,12 +2,12 @@ PackageIdentifier: ImageBear.ImageBear
 PackageVersion: @VERSION@
 PackageLocale: en-US
 Publisher: Aureus K'Tharr
-PublisherUrl: https://github.com/morganlowe/ImageBear
-PublisherSupportUrl: https://github.com/morganlowe/ImageBear/issues
+PublisherUrl: https://github.com/Aureustaur/ImageBear
+PublisherSupportUrl: https://github.com/Aureustaur/ImageBear/issues
 PackageName: ImageBear
-PackageUrl: https://github.com/morganlowe/ImageBear
+PackageUrl: https://github.com/Aureustaur/ImageBear
 License: Apache-2.0
-LicenseUrl: https://github.com/morganlowe/ImageBear/blob/main/LICENSE
+LicenseUrl: https://github.com/Aureustaur/ImageBear/blob/main/LICENSE
 Copyright: Copyright (c) the ImageBear contributors
 ShortDescription: Completely local raster and vector image editor with no account and no AI
 Description: |-
