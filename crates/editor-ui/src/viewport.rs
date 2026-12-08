@@ -2487,7 +2487,17 @@ impl ViewportState {
                             *end = dp;
                         }
                     } else if primary_released && let Some((a, b)) = self.gradient_drag.take() {
-                        apply_gradient(doc, (a.x, a.y), (b.x, b.y), opts.fill);
+                        match fill_refusal(
+                            doc,
+                            opts.fill.mode,
+                            FillArea::Anywhere,
+                            opts.fill.opacity,
+                        ) {
+                            Some(why) => *status_message = Some(why),
+                            None => {
+                                apply_gradient(doc, (a.x, a.y), (b.x, b.y), opts.fill);
+                            }
+                        }
                     }
                 }
                 FillToolMode::PaintBucket => {
@@ -2496,12 +2506,26 @@ impl ViewportState {
                         && canvas_rect.contains(pos)
                     {
                         let dp = self.screen_to_doc(canvas_rect, pos);
-                        apply_paint_bucket(
+                        match fill_refusal(
                             doc,
-                            dp.x.floor() as i32,
-                            dp.y.floor() as i32,
-                            opts.fill,
-                        );
+                            opts.fill.mode,
+                            FillArea::Point(dp),
+                            opts.fill.opacity,
+                        ) {
+                            Some(why) => *status_message = Some(why),
+                            None => {
+                                let filled = apply_paint_bucket(
+                                    doc,
+                                    dp.x.floor() as i32,
+                                    dp.y.floor() as i32,
+                                    opts.fill,
+                                );
+                                if !filled {
+                                    *status_message =
+                                        Some("Paint bucket found nothing to fill".to_string());
+                                }
+                            }
+                        }
                     }
                 }
                 FillToolMode::SmartFill => {
@@ -2510,8 +2534,21 @@ impl ViewportState {
                         && canvas_rect.contains(pos)
                     {
                         let dp = self.screen_to_doc(canvas_rect, pos);
-                        if let Err(err) = apply_smart_fill(doc, (dp.x, dp.y), opts.fill) {
-                            *status_message = Some(err);
+                        match fill_refusal(
+                            doc,
+                            opts.fill.mode,
+                            FillArea::Point(dp),
+                            opts.fill.opacity,
+                        ) {
+                            Some(why) => *status_message = Some(why),
+                            None => match apply_smart_fill(doc, (dp.x, dp.y), opts.fill) {
+                                Ok(0) => {
+                                    *status_message =
+                                        Some("Smart fill found nothing to fill".to_string());
+                                }
+                                Ok(_) => {}
+                                Err(err) => *status_message = Some(err),
+                            },
                         }
                     }
                 }
@@ -2536,8 +2573,13 @@ impl ViewportState {
                             // A fill that quietly paints nothing leaves the user guessing
                             // (most often a vector or adjustment layer is active), so say
                             // why instead of dropping the released box on the floor.
-                            match box_fill_refusal(doc, rect, opts.fill.opacity) {
-                                Some(why) => *status_message = Some(why.to_string()),
+                            match fill_refusal(
+                                doc,
+                                opts.fill.mode,
+                                FillArea::Box(rect),
+                                opts.fill.opacity,
+                            ) {
+                                Some(why) => *status_message = Some(why),
                                 None => {
                                     let color = doc.foreground;
                                     doc.fill_rect(rect, color, opts.fill.opacity);
@@ -4233,28 +4275,66 @@ fn sized_crop_rect(
     PixelRect::new(x, y, w as u32, h as u32)
 }
 
-/// Why a box fill would put no paint down, phrased for the status bar.
+/// What a fill was asked to paint over.
+enum FillArea {
+    /// A dragged box, in document pixels.
+    Box(PixelRect),
+    /// A paint-bucket or smart-fill click, in document coordinates.
+    Point(Pos2),
+    /// A gradient drag: its endpoints are free, so only the layer and opacity
+    /// rules apply.
+    Anywhere,
+}
+
+/// Why the active fill would put no paint down, phrased for the status bar.
 ///
-/// The fill only writes into a raster layer, inside the sheet and above zero
-/// opacity; when a vector or adjustment layer was active the drag used to do
-/// nothing at all and say nothing about it.
-fn box_fill_refusal(doc: &CanvasDoc, rect: PixelRect, opacity: f32) -> Option<&'static str> {
+/// All three fill modes write into a raster layer above zero opacity, and each
+/// adds one area rule. Checking them in one place keeps the wording consistent
+/// and stops a click or a box from failing silently — most often because a
+/// vector or adjustment layer is active.
+fn fill_refusal(
+    doc: &CanvasDoc,
+    mode: FillToolMode,
+    area: FillArea,
+    opacity: f32,
+) -> Option<String> {
+    let label = match mode {
+        FillToolMode::Rect => "Box fill",
+        FillToolMode::PaintBucket => "Paint bucket",
+        FillToolMode::SmartFill => "Smart fill",
+        FillToolMode::Gradient => "Gradient",
+    };
     let paintable = doc
         .layer(doc.active_layer_id)
         .is_some_and(|layer| layer.as_raster().is_some());
     if !paintable {
-        return Some("Box fill needs a raster layer");
+        return Some(format!("{label} needs a raster layer"));
     }
     if opacity <= 0.0 {
-        return Some("Box fill needs an opacity above 0 %");
+        return Some(format!("{label} needs an opacity above 0 %"));
     }
-    let on_sheet = rect.x < doc.width as i32
-        && rect.y < doc.height as i32
-        && rect.x + rect.w as i32 > 0
-        && rect.y + rect.h as i32 > 0;
-    if !on_sheet {
-        return Some("Box fill needs the box on the sheet");
+    match area {
+        FillArea::Box(rect) => {
+            let on_sheet = rect.x < doc.width as i32
+                && rect.y < doc.height as i32
+                && rect.x + rect.w as i32 > 0
+                && rect.y + rect.h as i32 > 0;
+            if !on_sheet {
+                return Some(format!("{label} needs the box on the sheet"));
+            }
+        }
+        FillArea::Point(point) => {
+            let (x, y) = (point.x.floor() as i32, point.y.floor() as i32);
+            if x < 0 || y < 0 || x >= doc.width as i32 || y >= doc.height as i32 {
+                return Some(format!("{label} needs the click on the sheet"));
+            }
+            if !doc.selection.is_empty() && doc.selection.sample(x, y) == 0 {
+                return Some(format!("{label} needs the click inside the selection"));
+            }
+        }
+        FillArea::Anywhere => {}
     }
+
     None
 }
 
@@ -4819,25 +4899,14 @@ mod same_frame_click_tests {
 }
 
 #[cfg(test)]
-mod box_fill_tests {
+mod fill_refusal_tests {
     use super::*;
 
-    #[test]
-    fn box_fill_says_why_a_layer_cannot_take_paint() {
-        let mut doc = CanvasDoc::new_blank("Box", 32, 32, Some(editor_core::ColorRgba8::WHITE));
-        let box_rect = PixelRect::new(4, 4, 8, 8);
+    fn white_doc() -> CanvasDoc {
+        CanvasDoc::new_blank("Fill", 32, 32, Some(editor_core::ColorRgba8::WHITE))
+    }
 
-        assert_eq!(box_fill_refusal(&doc, box_rect, 1.0), None);
-        assert_eq!(
-            box_fill_refusal(&doc, box_rect, 0.0),
-            Some("Box fill needs an opacity above 0 %")
-        );
-        assert_eq!(
-            box_fill_refusal(&doc, PixelRect::new(40, 40, 4, 4), 1.0),
-            Some("Box fill needs the box on the sheet")
-        );
-
-        // A vector layer is active: there are no pixels for the box to fill.
+    fn vector_layer(doc: &mut CanvasDoc) {
         doc.add_vector_layer(
             "Shape",
             VectorContent::Path {
@@ -4847,9 +4916,97 @@ mod box_fill_tests {
             },
             Affine2D::IDENTITY,
         );
+    }
+
+    #[test]
+    fn box_fill_says_why_a_layer_cannot_take_paint() {
+        let mut doc = white_doc();
+        let box_rect = PixelRect::new(4, 4, 8, 8);
+        let mode = FillToolMode::Rect;
+
+        assert_eq!(fill_refusal(&doc, mode, FillArea::Box(box_rect), 1.0), None);
         assert_eq!(
-            box_fill_refusal(&doc, box_rect, 1.0),
-            Some("Box fill needs a raster layer")
+            fill_refusal(&doc, mode, FillArea::Box(box_rect), 0.0),
+            Some("Box fill needs an opacity above 0 %".to_string())
+        );
+        assert_eq!(
+            fill_refusal(&doc, mode, FillArea::Box(PixelRect::new(40, 40, 4, 4)), 1.0),
+            Some("Box fill needs the box on the sheet".to_string())
+        );
+
+        vector_layer(&mut doc);
+        assert_eq!(
+            fill_refusal(&doc, mode, FillArea::Box(box_rect), 1.0),
+            Some("Box fill needs a raster layer".to_string())
+        );
+    }
+
+    #[test]
+    fn bucket_and_smart_fill_report_the_same_reasons() {
+        let mut doc = white_doc();
+        let inside = FillArea::Point(pos2(6.0, 6.0));
+
+        for mode in [FillToolMode::PaintBucket, FillToolMode::SmartFill] {
+            let label = if mode == FillToolMode::PaintBucket {
+                "Paint bucket"
+            } else {
+                "Smart fill"
+            };
+            assert_eq!(
+                fill_refusal(&doc, mode, FillArea::Point(pos2(6.0, 6.0)), 1.0),
+                None,
+                "{label} has nothing to complain about inside the sheet"
+            );
+            assert_eq!(
+                fill_refusal(&doc, mode, FillArea::Point(pos2(40.0, 40.0)), 1.0),
+                Some(format!("{label} needs the click on the sheet"))
+            );
+            assert_eq!(
+                fill_refusal(&doc, mode, FillArea::Point(pos2(6.0, 6.0)), 0.0),
+                Some(format!("{label} needs an opacity above 0 %"))
+            );
+        }
+
+        // A click outside the selection is refused with the same wording.
+        doc.apply_marquee(
+            MarqueeMode::Rectangular,
+            PixelRect::new(20, 20, 4, 4),
+            SelectionOp::Replace,
+        );
+        assert_eq!(
+            fill_refusal(&doc, FillToolMode::PaintBucket, inside, 1.0),
+            Some("Paint bucket needs the click inside the selection".to_string())
+        );
+
+        // And a vector layer on top refuses every mode.
+        vector_layer(&mut doc);
+        assert_eq!(
+            fill_refusal(
+                &doc,
+                FillToolMode::SmartFill,
+                FillArea::Point(pos2(22.0, 22.0)),
+                1.0
+            ),
+            Some("Smart fill needs a raster layer".to_string())
+        );
+    }
+
+    #[test]
+    fn gradient_reports_the_same_layer_and_opacity_rules() {
+        let mut doc = white_doc();
+        assert_eq!(
+            fill_refusal(&doc, FillToolMode::Gradient, FillArea::Anywhere, 1.0),
+            None
+        );
+        assert_eq!(
+            fill_refusal(&doc, FillToolMode::Gradient, FillArea::Anywhere, 0.0),
+            Some("Gradient needs an opacity above 0 %".to_string())
+        );
+
+        vector_layer(&mut doc);
+        assert_eq!(
+            fill_refusal(&doc, FillToolMode::Gradient, FillArea::Anywhere, 1.0),
+            Some("Gradient needs a raster layer".to_string())
         );
     }
 }
