@@ -1,0 +1,17 @@
+[package]
+name = "imagebear-editor-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Reusable egui editor UI (viewport, tool strip, options bar, docks, dialogs) for ImageBear and CutBear."
+repository = "https://github.com/Aureustaur/ImageBear"
+
+[lib]
+name = "editor_ui"
+path = "src/lib.rs"
+
+[dependencies]
+editor-core = { package = "imagebear-editor-core", path = "../editor-core", version = "=2.0.9" }
+egui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
