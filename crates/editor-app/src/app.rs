@@ -6,46 +6,35 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use editor_core::document::{LayerAlign, LayerDistribute};
 use editor_core::{
-    AdjustmentOp, CanvasDoc, ColorRgba8, ExportFormat, FilterOp, HealingMode, ImageClipboard,
-    LayerStyles, PaintTarget, PasteMode, Recipe, RecipeStep, SelectionOp, ToolId,
-    apply_adjustment_commit, apply_filter_commit, decode_image_bytes_rgba, encode_png_rgba8,
-    import_svg_layer_from_file, load_image_file, load_psd_file, load_rpsd_file, open_svg_file,
+    CanvasDoc, ColorRgba8, ExportFormat, ImageClipboard, PaintTarget, PasteMode, Recipe,
+    RecipeStep, decode_image_bytes_rgba, encode_png_rgba8, import_svg_layer_from_file,
+    load_image_file, load_psd_file, load_rpsd_file, open_svg_file,
 };
-use egui::{Color32, CornerRadius, Key, Modifiers, Stroke};
+use editor_ui::theme::{
+    THEME_ACCENT, THEME_BORDER, THEME_TAB_ACTIVE, THEME_TAB_INACTIVE, THEME_TEXT, THEME_TEXT_MUTED,
+    ThemeBrightness, apply_theme, palette,
+};
+use editor_ui::{
+    DockHistoryChange, DocumentViewState, EditorWorkspace, OptionsBarAction, RightDockAction,
+    RightDockState, ShortcutAction, ViewportAction,
+};
+use egui::{Color32, CornerRadius, Key, Stroke};
 
 use crate::background::{RecoveryJob, WriteJob, WriteKind};
-use crate::canvas_cache::{CanvasTextureCache, ThumbnailCache};
 use crate::icon;
-use crate::panels::dialogs::{
-    AdjustmentDialog, BlendingOptionsDialog, CanvasSizeDialog, ExportDialog, FilterDialog,
-    ImageSizeDialog, SelectionFillDialog, SelectionStrokeDialog, show_adjustment_modal,
-    show_blending_options_modal, show_canvas_size_modal, show_export_modal, show_fill_modal,
-    show_filter_modal, show_image_size_modal, show_stroke_modal,
-};
+use crate::panels::export_dialog::{ExportDialog, show_export_modal};
 use crate::panels::menu_bar::{MenuAction, show_menu_bar};
-use crate::panels::options_bar::{OptionsBarAction, ToolOptions, show_options_bar};
 use crate::panels::preferences::{PreferencesDialog, show_preferences_modal};
-use crate::panels::right_dock::{
-    RightDockAction, RightDockState, show_mini_dock_rail, show_right_dock,
-};
 use crate::panels::save_for_web::{SaveForWebDialog, show_save_for_web_modal};
 use crate::panels::timeline::{TimelineState, show_timeline_panel};
-use crate::panels::tool_strip::show_tool_strip;
 use crate::panels::welcome::{WelcomeAction, show_welcome_page};
 use crate::preferences::{
     CreativeDefaults, Preferences, last_session_path, recent_files_path, recovery_dir,
 };
 use crate::recent_files::{RecentFiles, load_last_session, save_last_session};
 use crate::recovery::{PendingRecovery, RecoveryStore};
-use crate::shortcuts::ShortcutAction;
-use crate::theme::{
-    THEME_ACCENT, THEME_BORDER, THEME_TAB_ACTIVE, THEME_TAB_INACTIVE, THEME_TEXT, THEME_TEXT_MUTED,
-    ThemeBrightness, apply_theme, palette,
-};
 use crate::updates::{UpdateCheck, UpdateStatus, now_unix, startup_check_due};
-use crate::viewport::{TransformQuickOp, TransformRecipe, ViewportAction, ViewportState};
 
 /// Debounced preferences are written at most this long after a change, so a crash loses at most
 /// the last moment of editing while a slider drag does not rewrite the settings file every frame.
@@ -205,13 +194,7 @@ struct DocumentTab {
     snapshot_revision: Option<u64>,
     /// Previous-session snapshot kept until a fresh one succeeds after Restore.
     snapshot_previous: Option<PathBuf>,
-    viewport: ViewportState,
-    tex_cache: CanvasTextureCache,
-    thumb_cache: ThumbnailCache,
-    thumb_gen: u64,
-    last_hist_len: usize,
-    last_hist_idx: usize,
-    last_active_id: u64,
+    view: DocumentViewState,
     timeline_state: TimelineState,
 }
 
@@ -221,6 +204,10 @@ impl DocumentTab {
         let hist_idx = doc.history.current_index();
         let aid = doc.active_layer_id.0;
         let anim_open = doc.timeline.is_animated();
+        let mut view = DocumentViewState::new();
+        view.last_hist_len = hist_len;
+        view.last_hist_idx = hist_idx;
+        view.last_active_id = aid;
         Self {
             id: TAB_SEQUENCE.fetch_add(1, Ordering::Relaxed),
             doc,
@@ -228,13 +215,7 @@ impl DocumentTab {
             format: None,
             snapshot_revision: None,
             snapshot_previous: None,
-            viewport: ViewportState::new(),
-            tex_cache: CanvasTextureCache::new(),
-            thumb_cache: ThumbnailCache::default(),
-            thumb_gen: 1,
-            last_hist_len: hist_len,
-            last_hist_idx: hist_idx,
-            last_active_id: aid,
+            view,
             timeline_state: TimelineState::with_open(anim_open),
         }
     }
@@ -274,7 +255,7 @@ fn tab_title(tab: &DocumentTab) -> String {
     format!(
         "{dirty}{} @ {:.0}% (RGB/{})",
         tab.doc.name,
-        tab.viewport.zoom * 100.0,
+        tab.view.viewport.zoom * 100.0,
         tab.doc.bit_depth.bits()
     )
 }
@@ -370,11 +351,7 @@ pub struct ImageBearApp {
     active_tab: usize,
     /// Last laid-out tab strip rect, so file drops can tell "new tab" from "place as layer".
     tab_bar_rect: egui::Rect,
-    active_tool: ToolId,
-    tool_opts: ToolOptions,
-    tool_strip_double_col: bool,
-    right_dock_open: bool,
-    right_dock_state: RightDockState,
+    editor: EditorWorkspace,
     panels_hidden: bool,
     docks_hidden: bool,
     screen_mode: ScreenMode,
@@ -405,44 +382,8 @@ pub struct ImageBearApp {
     /// confirmed again instead of being discarded by the deferred close.
     quit_tab_revisions: Option<Vec<(u64, u64)>>,
     new_doc_dialog: NewDocDialog,
-    blending_dialog: Option<BlendingOptionsDialog>,
-    style_clipboard: Option<LayerStyles>,
-    adjustment_dialog: Option<AdjustmentDialog>,
-    filter_dialog: Option<FilterDialog>,
-    image_size_dialog: Option<ImageSizeDialog>,
-    canvas_size_dialog: Option<CanvasSizeDialog>,
-    fill_dialog: Option<SelectionFillDialog>,
-    stroke_dialog: Option<SelectionStrokeDialog>,
     export_dialog: Option<ExportDialog>,
     save_for_web_dialog: Option<SaveForWebDialog>,
-    feather_open: bool,
-    feather_radius: f32,
-    expand_open: bool,
-    expand_delta: i32,
-    border_open: bool,
-    border_width: u32,
-    smooth_open: bool,
-    smooth_radius: u32,
-    transform_selection_open: bool,
-    transform_selection_x: f32,
-    transform_selection_y: f32,
-    transform_selection_width: f32,
-    transform_selection_height: f32,
-    transform_selection_angle: f32,
-    color_range_open: bool,
-    color_range_target: [u8; 3],
-    color_range_tolerance: u8,
-    color_range_contiguous: bool,
-    color_range_op: SelectionOp,
-    refine_edge_open: bool,
-    refine_smooth: u32,
-    refine_feather: f32,
-    refine_contrast: f32,
-    refine_shift: i32,
-    save_selection_open: bool,
-    save_selection_name: String,
-    load_selection_open: bool,
-    load_selection_choice: String,
     about_open: bool,
     system_info_open: bool,
     /// The optional GitHub release check, while a request is in flight.
@@ -456,12 +397,9 @@ pub struct ImageBearApp {
     update_check_quiet: bool,
     preferences_dialog: PreferencesDialog,
     app_icon: Option<egui::TextureHandle>,
-    status_message: Option<String>,
-    clipboard: Option<ImageClipboard>,
     /// Last known size of an image on the desktop clipboard, for New/landing-page options.
     clipboard_preview: Option<(u32, u32)>,
     clipboard_preview_at: Option<Instant>,
-    last_filter: Option<FilterOp>,
     /// Actions recording in progress; `None` when the recorder is idle.
     action_recipe: Option<Recipe>,
     /// Files passed on the command line, opened on the first frame after any recovery prompt.
@@ -500,27 +438,35 @@ impl ImageBearApp {
         cc.egui_ctx.set_zoom_factor(ui_scale);
 
         let (top_tab, mid_tab, bot_tab) = preferences.dock_tabs();
-        let right_dock_state = RightDockState {
+        let app_icon = icon::load_ui_texture(&cc.egui_ctx);
+        let (recovery, recovery_prompt) = RecoveryStore::begin_session(recovery_dir());
+        let recovery_available = recovery.enabled();
+        let recent = RecentFiles::load(recent_files_path());
+        let mut editor = EditorWorkspace::new();
+        editor.active_tool = preferences.active_tool();
+        editor.tool_opts = preferences.tool_options().clone();
+        editor.tool_strip_double_col = preferences.tool_strip_double_col();
+        editor.right_dock_open = preferences.right_dock_open();
+        editor.right_dock_state = RightDockState {
             top_tab,
             mid_tab,
             bot_tab,
             ..RightDockState::default()
         };
-        let app_icon = icon::load_ui_texture(&cc.egui_ctx);
-        let (recovery, recovery_prompt) = RecoveryStore::begin_session(recovery_dir());
-        let recovery_available = recovery.enabled();
-        let recent = RecentFiles::load(recent_files_path());
-        let tool_opts = preferences.tool_options().clone();
+        editor.recent_colors = preferences.recent_colors().to_vec();
+        editor.shortcuts = preferences.shortcuts().clone();
+        editor.system_clipboard_write = Some(Self::write_system_clipboard_image);
+        editor.system_clipboard_read = Some(Self::clipboard_image_bytes);
+        editor.status_message = (!recovery_available).then(|| {
+            "Recovery autosave is unavailable; the recovery folder is in use or not writable"
+                .to_string()
+        });
         let persisted_creative = preferences.creative_defaults().clone();
         Self {
             tabs: Vec::new(),
             active_tab: 0,
             tab_bar_rect: egui::Rect::NOTHING,
-            active_tool: preferences.active_tool(),
-            tool_opts,
-            tool_strip_double_col: preferences.tool_strip_double_col(),
-            right_dock_open: preferences.right_dock_open(),
-            right_dock_state,
+            editor,
             panels_hidden: preferences.panels_hidden(),
             docks_hidden: preferences.docks_hidden(),
             screen_mode: ScreenMode::Standard,
@@ -543,44 +489,8 @@ impl ImageBearApp {
             quit_when_idle: false,
             quit_tab_revisions: None,
             new_doc_dialog: NewDocDialog::default(),
-            blending_dialog: None,
-            style_clipboard: None,
-            adjustment_dialog: None,
-            filter_dialog: None,
-            image_size_dialog: None,
-            canvas_size_dialog: None,
-            fill_dialog: None,
-            stroke_dialog: None,
             export_dialog: None,
             save_for_web_dialog: None,
-            feather_open: false,
-            feather_radius: 6.0,
-            expand_open: false,
-            expand_delta: 4,
-            border_open: false,
-            border_width: 4,
-            smooth_open: false,
-            smooth_radius: 4,
-            transform_selection_open: false,
-            transform_selection_x: 0.0,
-            transform_selection_y: 0.0,
-            transform_selection_width: 100.0,
-            transform_selection_height: 100.0,
-            transform_selection_angle: 0.0,
-            color_range_open: false,
-            color_range_target: [255, 255, 255],
-            color_range_tolerance: 32,
-            color_range_contiguous: false,
-            color_range_op: SelectionOp::Replace,
-            refine_edge_open: false,
-            refine_smooth: 0,
-            refine_feather: 0.0,
-            refine_contrast: 0.0,
-            refine_shift: 0,
-            save_selection_open: false,
-            save_selection_name: String::new(),
-            load_selection_open: false,
-            load_selection_choice: String::new(),
             about_open: false,
             system_info_open: false,
             update_check: None,
@@ -590,14 +500,8 @@ impl ImageBearApp {
             update_check_quiet: false,
             preferences_dialog: PreferencesDialog::default(),
             app_icon,
-            status_message: (!recovery_available).then(|| {
-                "Recovery autosave is unavailable; the recovery folder is in use or not writable"
-                    .to_string()
-            }),
-            clipboard: None,
             clipboard_preview: None,
             clipboard_preview_at: None,
-            last_filter: None,
             action_recipe: None,
             pending_initial_files: initial_files,
             file_drops_available,
@@ -624,19 +528,16 @@ impl ImageBearApp {
         doc.history
             .set_max_bytes(self.preferences.history_memory_bytes());
         let mut tab = DocumentTab::new(doc);
-        tab.tex_cache
+        tab.view
+            .tex_cache
             .set_budget(self.preferences.texture_cache_bytes());
         tab
     }
 
     /// Commits an open transform, crop or stroke before the app moves to another tool or tab.
     fn commit_edit_session(&mut self, idx: usize) {
-        let filter = self.tool_opts.transform_filter;
-        let delete_cropped = self.tool_opts.crop.delete_cropped_pixels;
-        let crop_angle = self.tool_opts.crop.angle;
         if let Some(tab) = self.tabs.get_mut(idx) {
-            tab.viewport
-                .commit_edit_session(&mut tab.doc, filter, delete_cropped, crop_angle);
+            self.editor.commit_edit_session(&mut tab.doc, &mut tab.view);
         }
     }
 
@@ -645,22 +546,11 @@ impl ImageBearApp {
         // previews; switching tabs ends the preview in every document.
         for tab in &mut self.tabs {
             tab.doc.end_filter_preview();
-            tab.tex_cache.clear_filter_cache();
+            tab.view.tex_cache.clear_filter_cache();
         }
-        self.blending_dialog = None;
-        self.adjustment_dialog = None;
-        self.filter_dialog = None;
-        self.image_size_dialog = None;
-        self.canvas_size_dialog = None;
-        self.fill_dialog = None;
-        self.stroke_dialog = None;
+        self.editor.clear_active_modals(None);
         self.export_dialog = None;
         self.save_for_web_dialog = None;
-        self.transform_selection_open = false;
-        self.color_range_open = false;
-        self.refine_edge_open = false;
-        self.save_selection_open = false;
-        self.load_selection_open = false;
     }
 
     /// Drops keyboard focus from a closed dialog or stale text field so canvas shortcuts such as
@@ -676,24 +566,9 @@ impl ImageBearApp {
     /// enough.
     fn modal_open(&self) -> bool {
         self.new_doc_dialog.open
-            || self.blending_dialog.is_some()
-            || self.adjustment_dialog.is_some()
-            || self.filter_dialog.is_some()
-            || self.image_size_dialog.is_some()
-            || self.canvas_size_dialog.is_some()
-            || self.fill_dialog.is_some()
-            || self.stroke_dialog.is_some()
+            || self.editor.modal_open()
             || self.export_dialog.is_some()
             || self.save_for_web_dialog.is_some()
-            || self.feather_open
-            || self.expand_open
-            || self.border_open
-            || self.smooth_open
-            || self.transform_selection_open
-            || self.color_range_open
-            || self.refine_edge_open
-            || self.save_selection_open
-            || self.load_selection_open
             || self.about_open
             || self.system_info_open
             || self.update_dialog_open
@@ -727,7 +602,7 @@ impl ImageBearApp {
         // Closing takes the document away mid-edit: throw the session away instead of leaving a
         // half-applied preview in a tab that no longer exists.
         if let Some(tab) = self.tabs.get_mut(idx) {
-            tab.viewport.discard_edit_session(&mut tab.doc);
+            tab.view.viewport.discard_edit_session(&mut tab.doc);
         }
         self.tabs.remove(idx);
         if self.active_tab >= self.tabs.len() {
@@ -781,7 +656,7 @@ impl ImageBearApp {
         if self.save_job.is_some() {
             // Let the write finish rather than tearing down its worker mid-encode.
             self.defer_quit_for_write();
-            self.status_message = Some("Finishing save…".to_string());
+            self.editor.status_message = Some("Finishing save…".to_string());
             return;
         }
         self.save_workspace_now(ctx);
@@ -827,17 +702,19 @@ impl ImageBearApp {
     /// collected by `autosave_preferences` instead of writing on every frame.
     fn persist_workspace(&mut self, ctx: &egui::Context) {
         let mut changed = false;
-        changed |= self.preferences.set_active_tool(self.active_tool);
-        changed |= self.preferences.set_right_dock_open(self.right_dock_open);
+        changed |= self.preferences.set_active_tool(self.editor.active_tool);
+        changed |= self
+            .preferences
+            .set_right_dock_open(self.editor.right_dock_open);
         changed |= self.preferences.set_panels_hidden(self.panels_hidden);
         changed |= self.preferences.set_docks_hidden(self.docks_hidden);
         changed |= self
             .preferences
-            .set_tool_strip_double_col(self.tool_strip_double_col);
+            .set_tool_strip_double_col(self.editor.tool_strip_double_col);
         changed |= self.preferences.set_dock_tabs(
-            self.right_dock_state.top_tab,
-            self.right_dock_state.mid_tab,
-            self.right_dock_state.bot_tab,
+            self.editor.right_dock_state.top_tab,
+            self.editor.right_dock_state.mid_tab,
+            self.editor.right_dock_state.bot_tab,
         );
         // A resize fires continuously; wait for it to settle before touching the settings file.
         if let Some(size) = current_window_size(ctx) {
@@ -891,8 +768,12 @@ impl ImageBearApp {
     /// Keeps the in-memory creative defaults current for new documents without disk I/O.
     fn sync_creative_defaults(&mut self) {
         // Compare before cloning: this runs every frame and most of them change nothing.
-        if self.preferences.tool_options() != &self.tool_opts {
-            self.preferences.set_tool_options(self.tool_opts.clone());
+        if self.preferences.tool_options() != &self.editor.tool_opts {
+            self.preferences
+                .set_tool_options(self.editor.tool_opts.clone());
+        }
+        if self.preferences.recent_colors() != self.editor.recent_colors.as_slice() {
+            *self.preferences.recent_colors_mut() = self.editor.recent_colors.clone();
         }
         if let Some(tab) = self.tabs.get(self.active_tab) {
             self.preferences
@@ -960,7 +841,7 @@ impl ImageBearApp {
 
         if opened > 0 {
             let documents = if opened == 1 { "document" } else { "documents" };
-            self.status_message = Some(if skipped == 0 {
+            self.editor.status_message = Some(if skipped == 0 {
                 format!("Reopened {opened} saved {documents} from the last session")
             } else {
                 let files = if skipped == 1 { "file" } else { "files" };
@@ -968,7 +849,7 @@ impl ImageBearApp {
             });
         } else if skipped > 0 {
             let files = if skipped == 1 { "file" } else { "files" };
-            self.status_message = Some(format!(
+            self.editor.status_message = Some(format!(
                 "Skipped {skipped} missing {files} from the last session"
             ));
         }
@@ -977,7 +858,7 @@ impl ImageBearApp {
     fn open_recent(&mut self, path: &Path) {
         if !path.is_file() {
             self.recent.forget(path);
-            self.status_message = Some(format!(
+            self.editor.status_message = Some(format!(
                 "File no longer exists: {} (removed from Open Recent)",
                 path.display()
             ));
@@ -994,7 +875,7 @@ impl ImageBearApp {
         if self.preferences.set_reopen_last_session(enabled) {
             self.preferences.save();
         }
-        self.status_message = Some(if enabled {
+        self.editor.status_message = Some(if enabled {
             "Saved documents will reopen when ImageBear starts".to_string()
         } else {
             "ImageBear will no longer reopen saved documents on startup".to_string()
@@ -1121,19 +1002,19 @@ impl ImageBearApp {
                     // crash before that snapshot still leaves the recovered work on disk.
                     tab.snapshot_revision = Some(tab.doc.history.revision());
                     tab.snapshot_previous = Some(old_snapshot);
-                    tab.viewport.request_fit();
+                    tab.view.viewport.request_fit();
                     self.tabs.push(tab);
                 }
                 self.active_tab = self.tabs.len().saturating_sub(1);
                 self.last_recovery_sweep = Instant::now();
                 let noun = if count == 1 { "document" } else { "documents" };
-                self.status_message = Some(format!("Restored {count} recovered {noun}"));
+                self.editor.status_message = Some(format!("Restored {count} recovered {noun}"));
             }
         } else if discard && let Some(pending) = self.recovery_prompt.take() {
             let count = pending.docs.len();
             self.recovery.clear_snapshots();
             let noun = if count == 1 { "snapshot" } else { "snapshots" };
-            self.status_message = Some(format!("Discarded {count} recovery {noun}"));
+            self.editor.status_message = Some(format!("Discarded {count} recovery {noun}"));
         }
     }
 
@@ -1193,7 +1074,7 @@ impl ImageBearApp {
             match RecoveryJob::spawn(tab_id, revision, path, doc) {
                 Ok(job) => self.recovery_jobs.push(job),
                 Err(err) => {
-                    self.status_message = Some(format!("Recovery autosave failed: {err}"));
+                    self.editor.status_message = Some(format!("Recovery autosave failed: {err}"));
                     break;
                 }
             }
@@ -1223,11 +1104,11 @@ impl ImageBearApp {
         doc.foreground = self.preferences.foreground();
         doc.background = self.preferences.background();
         let mut tab = self.make_tab(doc);
-        tab.viewport.request_fit();
+        tab.view.viewport.request_fit();
         self.tabs.push(tab);
         self.active_tab = self.tabs.len() - 1;
         self.clear_active_modals();
-        self.status_message = Some(format!("Created {name} ({width}x{height})"));
+        self.editor.status_message = Some(format!("Created {name} ({width}x{height})"));
     }
 
     fn open_new_document_dialog(&mut self) {
@@ -1259,7 +1140,7 @@ impl ImageBearApp {
     /// editable layer. Used by the start page's "New from clipboard" option.
     fn create_document_from_clipboard(&mut self) {
         let Some((width, height, rgba)) = Self::clipboard_image_rgba() else {
-            self.status_message = Some(
+            self.editor.status_message = Some(
                 "Clipboard holds no image — copy an image (or install wl-clipboard) first"
                     .to_string(),
             );
@@ -1272,17 +1153,17 @@ impl ImageBearApp {
         let Some(payload) = ImageClipboard::new("Clipboard", 0, 0, width, height, rgba)
             .map(|payload| payload.with_source_document(width, height))
         else {
-            self.status_message = Some("Clipboard image is empty".to_string());
+            self.editor.status_message = Some("Clipboard image is empty".to_string());
             return;
         };
         let pasted = doc.paste_clipboard(&payload, PasteMode::Normal).is_some();
         let mut tab = self.make_tab(doc);
-        tab.viewport.request_fit();
+        tab.view.viewport.request_fit();
         self.tabs.push(tab);
         self.active_tab = self.tabs.len() - 1;
-        self.clipboard = Some(payload);
+        self.editor.clipboard = Some(payload);
         self.clear_active_modals();
-        self.status_message = Some(if pasted {
+        self.editor.status_message = Some(if pasted {
             format!("Created {name} ({width}x{height}) and pasted clipboard image")
         } else {
             format!("Created {name} ({width}x{height}); clipboard paste failed")
@@ -1345,96 +1226,9 @@ impl ImageBearApp {
         false
     }
 
-    fn copy_to_clipboard(&mut self) {
-        let had_selection = !self.cur().doc.selection.is_empty();
-        let Some(payload) = self.cur().doc.copy_selection_to_clipboard() else {
-            self.status_message =
-                Some("Copy needs a raster, text, vector, or embedded-object layer".to_string());
-            return;
-        };
-        let (width, height) = (payload.width, payload.height);
-        let desktop_clipboard = Self::write_system_clipboard_image(&payload);
-        self.clipboard = Some(payload);
-        let copied = if had_selection {
-            format!("Copied {width}x{height} selection")
-        } else {
-            format!("Copied layer content ({width}x{height})")
-        };
-        self.status_message = Some(if desktop_clipboard {
-            copied
-        } else {
-            format!("{copied} (ImageBear clipboard only)")
-        });
-    }
-
-    fn cut_to_clipboard(&mut self) {
-        let Some(payload) = self.cur_mut().doc.cut_selection_to_clipboard() else {
-            self.status_message = Some("Cut needs a selection on a raster layer".to_string());
-            return;
-        };
-        let (width, height) = (payload.width, payload.height);
-        let desktop_clipboard = Self::write_system_clipboard_image(&payload);
-        self.clipboard = Some(payload);
-        self.status_message = Some(if desktop_clipboard {
-            format!("Cut {width}x{height} selection")
-        } else {
-            format!("Cut {width}x{height} selection (ImageBear clipboard only)")
-        });
-    }
-
-    fn paste_from_clipboard(&mut self, mode: PasteMode) {
-        if let Some(payload) = self.clipboard.clone() {
-            let pasted = self.cur_mut().doc.paste_clipboard(&payload, mode);
-            self.status_message = Some(if pasted.is_some() {
-                match mode {
-                    PasteMode::Normal => "Pasted layer".to_string(),
-                    PasteMode::Into => "Pasted into selection".to_string(),
-                    PasteMode::Outside => "Pasted outside selection".to_string(),
-                }
-            } else if mode != PasteMode::Normal {
-                "Paste Into/Outside needs an active selection".to_string()
-            } else {
-                "Paste failed".to_string()
-            });
-            return;
-        }
-
-        let Some(bytes) = Self::clipboard_image_bytes() else {
-            self.status_message =
-                Some("Clipboard is empty — copy layer pixels or an image first".to_string());
-            return;
-        };
-        let (width, height, rgba) = match decode_image_bytes_rgba(&bytes) {
-            Ok(decoded) => decoded,
-            Err(err) => {
-                self.status_message = Some(format!("Clipboard paste failed: {err}"));
-                return;
-            }
-        };
-        let (doc_w, doc_h) = {
-            let doc = &self.cur().doc;
-            (doc.width, doc.height)
-        };
-        let Some(payload) =
-            ImageClipboard::centered("Clipboard", doc_w, doc_h, width, height, rgba)
-        else {
-            self.status_message = Some("Clipboard image is empty".to_string());
-            return;
-        };
-        self.clipboard = Some(payload.clone());
-        let pasted = self.cur_mut().doc.paste_clipboard(&payload, mode);
-        self.status_message = Some(if pasted.is_some() {
-            format!("Pasted {width}x{height} image from clipboard")
-        } else if mode != PasteMode::Normal {
-            "Paste Into/Outside needs an active selection".to_string()
-        } else {
-            "Clipboard paste failed".to_string()
-        });
-    }
-
     fn paste_clipboard_image(&mut self) {
         let Some(bytes) = Self::clipboard_image_bytes() else {
-            self.status_message = Some(
+            self.editor.status_message = Some(
                 "Clipboard holds no image — copy an image (or install wl-clipboard) first"
                     .to_string(),
             );
@@ -1443,7 +1237,7 @@ impl ImageBearApp {
         let (width, height, rgba) = match decode_image_bytes_rgba(&bytes) {
             Ok(decoded) => decoded,
             Err(err) => {
-                self.status_message = Some(format!("Clipboard paste failed: {err}"));
+                self.editor.status_message = Some(format!("Clipboard paste failed: {err}"));
                 return;
             }
         };
@@ -1452,13 +1246,14 @@ impl ImageBearApp {
                 doc.foreground = self.preferences.foreground();
                 doc.background = self.preferences.background();
                 let mut tab = self.make_tab(doc);
-                tab.viewport.request_fit();
+                tab.view.viewport.request_fit();
                 self.tabs.push(tab);
                 self.active_tab = self.tabs.len() - 1;
                 self.clear_active_modals();
-                self.status_message = Some(format!("Pasted {width}x{height} image from clipboard"));
+                self.editor.status_message =
+                    Some(format!("Pasted {width}x{height} image from clipboard"));
             }
-            Err(err) => self.status_message = Some(format!("Clipboard paste failed: {err}")),
+            Err(err) => self.editor.status_message = Some(format!("Clipboard paste failed: {err}")),
         }
     }
 
@@ -1468,7 +1263,7 @@ impl ImageBearApp {
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(err) => {
-                self.status_message = Some(format!("Relaunch failed: {err}"));
+                self.editor.status_message = Some(format!("Relaunch failed: {err}"));
                 return;
             }
         };
@@ -1477,7 +1272,7 @@ impl ImageBearApp {
             .spawn()
         {
             Ok(_) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            Err(err) => self.status_message = Some(format!("Relaunch failed: {err}")),
+            Err(err) => self.editor.status_message = Some(format!("Relaunch failed: {err}")),
         }
     }
 
@@ -1517,12 +1312,12 @@ impl ImageBearApp {
         };
         match result {
             Ok(()) => {
-                let thumb_gen = self.cur().thumb_gen.saturating_add(1);
-                self.cur_mut().thumb_gen = thumb_gen;
+                let thumb_gen = self.cur().view.thumb_gen.saturating_add(1);
+                self.cur_mut().view.thumb_gen = thumb_gen;
                 self.clear_active_modals();
-                self.status_message = Some(format!("Placed {} as a layer", path.display()));
+                self.editor.status_message = Some(format!("Placed {} as a layer", path.display()));
             }
-            Err(err) => self.status_message = Some(format!("Place failed: {err}")),
+            Err(err) => self.editor.status_message = Some(format!("Place failed: {err}")),
         }
     }
 
@@ -1534,7 +1329,7 @@ impl ImageBearApp {
         let canvas = self
             .tabs
             .get(self.active_tab)
-            .map_or(egui::Rect::NOTHING, |t| t.viewport.canvas_rect());
+            .map_or(egui::Rect::NOTHING, |t| t.view.viewport.canvas_rect());
         let pointer = ctx.input(|i| i.pointer.latest_pos());
         let (target, label) = if self.tabs.is_empty() {
             (ctx.content_rect(), "Drop to open as a new document")
@@ -1589,10 +1384,10 @@ impl ImageBearApp {
         if ext == "svg" && place_svg_as_layer {
             match import_svg_layer_from_file(&mut self.cur_mut().doc, path) {
                 Ok(_) => {
-                    self.cur_mut().thumb_gen += 1;
-                    self.status_message = Some(format!("Placed SVG {}", path.display()));
+                    self.cur_mut().view.thumb_gen += 1;
+                    self.editor.status_message = Some(format!("Placed SVG {}", path.display()));
                 }
-                Err(err) => self.status_message = Some(format!("Place SVG failed: {err}")),
+                Err(err) => self.editor.status_message = Some(format!("Place SVG failed: {err}")),
             }
             return;
         }
@@ -1618,16 +1413,16 @@ impl ImageBearApp {
                 let mut tab = self.make_tab(doc);
                 tab.path = Some(path.to_path_buf());
                 tab.format = format_from_path(path);
-                tab.viewport.request_fit();
+                tab.view.viewport.request_fit();
                 self.tabs.push(tab);
                 self.active_tab = self.tabs.len() - 1;
                 self.clear_active_modals();
                 self.remember_folder(path);
                 self.recent.remember(path);
-                self.status_message = Some(format!("Opened {}", path.display()));
+                self.editor.status_message = Some(format!("Opened {}", path.display()));
             }
             Err(err) => {
-                self.status_message = Some(format!("Open failed: {err}"));
+                self.editor.status_message = Some(format!("Open failed: {err}"));
             }
         }
     }
@@ -1655,7 +1450,7 @@ impl ImageBearApp {
             return;
         };
         if recipe.is_empty() {
-            self.status_message = Some("No actions were recorded".to_string());
+            self.editor.status_message = Some("No actions were recorded".to_string());
             return;
         }
         let Some(path) = self
@@ -1670,7 +1465,7 @@ impl ImageBearApp {
         match recipe.save(&path) {
             Ok(()) => {
                 self.remember_folder(&path);
-                self.status_message = Some(format!(
+                self.editor.status_message = Some(format!(
                     "Saved {} action(s) to {}",
                     recipe.len(),
                     path.display()
@@ -1678,7 +1473,7 @@ impl ImageBearApp {
             }
             Err(err) => {
                 self.action_recipe = Some(recipe);
-                self.status_message = Some(format!("Save actions failed: {err}"));
+                self.editor.status_message = Some(format!("Save actions failed: {err}"));
             }
         }
     }
@@ -1756,7 +1551,7 @@ impl ImageBearApp {
                 None
             }
         }) else {
-            self.status_message = Some(format!(
+            self.editor.status_message = Some(format!(
                 "Unsupported save format: {} — use Export As to choose it",
                 path.display()
             ));
@@ -1774,7 +1569,8 @@ impl ImageBearApp {
     /// Starts a background save or export, or reports that one is already running.
     fn start_write(&mut self, kind: WriteKind, path: &Path, format: ExportFormat) {
         if self.save_job.is_some() {
-            self.status_message = Some("A save or export is already in progress".to_string());
+            self.editor.status_message =
+                Some("A save or export is already in progress".to_string());
             return;
         }
         let tab = self.cur();
@@ -1794,9 +1590,11 @@ impl ImageBearApp {
         ) {
             Ok(job) => {
                 self.save_job = Some(job);
-                self.status_message = Some(format!("{verb} {}…", path.display()));
+                self.editor.status_message = Some(format!("{verb} {}…", path.display()));
             }
-            Err(err) => self.status_message = Some(format!("Could not start {action}: {err}")),
+            Err(err) => {
+                self.editor.status_message = Some(format!("Could not start {action}: {err}"))
+            }
         }
     }
 
@@ -1870,7 +1668,7 @@ impl ImageBearApp {
                 } else {
                     "Exported"
                 };
-                self.status_message = Some(format!("{verb} {}", job.path.display()));
+                self.editor.status_message = Some(format!("{verb} {}", job.path.display()));
             }
             Err(err) => {
                 // A failed Save is not a safe moment to honor a pending quit, and an approval
@@ -1885,7 +1683,7 @@ impl ImageBearApp {
                 } else {
                     "Export"
                 };
-                self.status_message = Some(format!("{verb} failed: {err}"));
+                self.editor.status_message = Some(format!("{verb} failed: {err}"));
             }
         }
     }
@@ -1911,28 +1709,10 @@ impl ImageBearApp {
                     self.recovery.remove_snapshot_path(&job.path);
                 }
             }
-            Err(err) => self.status_message = Some(format!("Recovery autosave failed: {err}")),
+            Err(err) => {
+                self.editor.status_message = Some(format!("Recovery autosave failed: {err}"))
+            }
         }
-    }
-
-    /// Aligns the selected layers by content bounds; the parent wires this to a menu.
-    pub(crate) fn align_selected_layers(&mut self, align: LayerAlign) {
-        let moved = self.cur_mut().doc.align_selected_layers(align);
-        self.status_message = Some(if moved {
-            "Aligned layers".to_string()
-        } else {
-            "Select at least two movable layers to align".to_string()
-        });
-    }
-
-    /// Spaces three or more selected layers evenly; the parent wires this to a menu.
-    pub(crate) fn distribute_selected_layers(&mut self, axis: LayerDistribute) {
-        let moved = self.cur_mut().doc.distribute_selected_layers(axis);
-        self.status_message = Some(if moved {
-            "Distributed layers".to_string()
-        } else {
-            "Select at least three movable layers to distribute".to_string()
-        });
     }
 
     fn export_svg_dialog(&mut self) {
@@ -1978,415 +1758,25 @@ impl ImageBearApp {
     }
 
     fn handle_shortcuts(&mut self, ctx: &egui::Context) -> bool {
-        // Only a text edit should swallow global shortcuts. A focused toolbar button or slider
-        // must not leave Delete and the rest of the keyboard dead until the user clicks elsewhere.
-        if ctx.text_edit_focused() || self.modal_open() {
-            return false;
-        }
-
-        let shortcuts = self.preferences.shortcuts().clone();
-        if ctx.input(|i| shortcuts.binding(ShortcutAction::Preferences).matches(i)) {
-            self.preferences_dialog.open = true;
-            return false;
-        }
-
-        let tool_before = self.active_tool;
-        let mut space_held = false;
-        let mut trigger_new = false;
-        let mut trigger_open = false;
-        let mut trigger_save = false;
-        let mut trigger_save_as = false;
-        let mut trigger_save_for_web = false;
-        let mut trigger_free_transform = false;
-        let mut trigger_repeat_transform = false;
-        let mut trigger_close_tab = false;
-        let mut trigger_cycle_tab = false;
-        let mut trigger_open_adj: Option<AdjustmentOp> = None;
-        let mut commit_active = false;
-        let mut cancel_active = false;
-        let mut size_delta: Option<f32> = None;
-        let mut hardness_delta: Option<f32> = None;
-        let mut trigger_group = false;
-        let mut trigger_ungroup = false;
-        let mut trigger_repeat_filter = false;
-        let mut trigger_copy = false;
-        let mut trigger_cut = false;
-        let mut trigger_paste: Option<PasteMode> = None;
-        let mut trigger_screen_mode = false;
-        let mut trigger_toggle_panels = false;
-        let mut trigger_toggle_docks = false;
-        let mut trigger_toggle_grid = false;
-        let mut trigger_toggle_snap = false;
-        let mut arrange: Option<u8> = None;
-        let mut delete_pressed = false;
-        let mut trigger_merge_visible = false;
-        let mut nudge: Option<(i32, i32)> = None;
-        let mut trigger_image_size = false;
-        let mut trigger_canvas_size = false;
-        let mut fill_foreground = false;
-        let mut fill_background = false;
-        let mut trigger_fill_dialog = false;
-
+        let allow_shortcuts = !self.modal_open();
         let active_idx = self.active_tab.min(self.tabs.len() - 1);
-        let tab = &mut self.tabs[active_idx];
-
-        ctx.input(|i| {
-            space_held = i.key_down(Key::Space);
-
-            let cmd = i.modifiers.command;
-            let shift = i.modifiers.shift;
-            let alt = i.modifiers.alt;
-            let pressed = |action: ShortcutAction| shortcuts.binding(action).matches(i);
-
-            // Some platforms/focus paths deliver clipboard actions as egui events without a
-            // matching Key::C/Key::X/Key::V press. Treat either form as the same command.
-            for event in &i.events {
-                match event {
-                    egui::Event::Copy => trigger_copy = true,
-                    egui::Event::Cut => trigger_cut = true,
-                    egui::Event::Paste(_) if trigger_paste.is_none() => {
-                        trigger_paste = Some(PasteMode::Normal);
-                    }
-                    _ => {}
-                }
-            }
-
-            // Rebindable commands are matched first, so a custom binding always wins over a
-            // fixed shortcut that happens to use the same key.
-            if pressed(ShortcutAction::NewLayer) {
-                let n = tab.doc.layers.len() + 1;
-                tab.doc.add_raster_layer(format!("Layer {n}"));
-            } else if pressed(ShortcutAction::NewDocument) {
-                trigger_new = true;
-            } else if pressed(ShortcutAction::OpenImage) {
-                trigger_open = true;
-            } else if pressed(ShortcutAction::CloseTab) {
-                trigger_close_tab = true;
-            } else if pressed(ShortcutAction::Copy) {
-                trigger_copy = true;
-            } else if pressed(ShortcutAction::Cut) {
-                trigger_cut = true;
-            } else if pressed(ShortcutAction::Paste) {
-                trigger_paste = Some(PasteMode::Normal);
-            } else if pressed(ShortcutAction::SaveForWeb) {
-                trigger_save_for_web = true;
-            } else if pressed(ShortcutAction::SaveAs) {
-                trigger_save_as = true;
-            } else if pressed(ShortcutAction::Save) {
-                trigger_save = true;
-            } else if pressed(ShortcutAction::Redo) {
-                // A live session owns the document; undoing under it would leave the session
-                // holding a stale snapshot and the next drag would replay on top of it.
-                if tab.viewport.active_edit_session().is_none() {
-                    tab.doc.redo();
-                }
-            } else if pressed(ShortcutAction::Undo) {
-                if tab.viewport.active_edit_session().is_none() {
-                    tab.doc.undo();
-                }
-            } else if pressed(ShortcutAction::FreeTransform) {
-                trigger_free_transform = true;
-            } else if pressed(ShortcutAction::Group) {
-                trigger_group = true;
-            } else if pressed(ShortcutAction::Ungroup) {
-                trigger_ungroup = true;
-            } else if pressed(ShortcutAction::DuplicateLayer) {
-                tab.doc.layer_via_copy();
-            } else if pressed(ShortcutAction::MergeDown) {
-                tab.doc.merge_down(tab.doc.active_layer_id);
-            } else if pressed(ShortcutAction::MergeVisible) {
-                trigger_merge_visible = true;
-            } else if pressed(ShortcutAction::SelectAll) {
-                tab.doc.select_all();
-            } else if pressed(ShortcutAction::Deselect) {
-                tab.doc.deselect();
-            } else if pressed(ShortcutAction::FitOnScreen) {
-                tab.viewport.fit_to_last_rect(&tab.doc);
-            } else if pressed(ShortcutAction::Zoom100) {
-                tab.viewport.set_zoom_100(&tab.doc);
-            } else if cmd && i.key_pressed(Key::Tab) {
-                trigger_cycle_tab = true;
-            } else if cmd && shift && !alt && i.key_pressed(Key::V) {
-                trigger_paste = Some(PasteMode::Into);
-            } else if cmd && alt && !shift && i.key_pressed(Key::V) {
-                trigger_paste = Some(PasteMode::Outside);
-            } else if cmd && alt && shift && i.key_pressed(Key::E) {
-                tab.doc.stamp_visible();
-            } else if cmd && shift && i.key_pressed(Key::T) {
-                trigger_repeat_transform = true;
-            } else if cmd && alt && i.key_pressed(Key::G) {
-                tab.doc.toggle_clipping_mask(tab.doc.active_layer_id);
-            } else if cmd && shift && i.key_pressed(Key::J) {
-                tab.doc.layer_via_cut();
-            } else if cmd && i.key_pressed(Key::F) {
-                trigger_repeat_filter = true;
-            } else if cmd && alt && shift && i.key_pressed(Key::L) {
-                tab.doc.auto_contrast();
-            } else if cmd && shift && i.key_pressed(Key::L) {
-                tab.doc.auto_tone();
-            } else if cmd && i.key_pressed(Key::L) {
-                trigger_open_adj = Some(AdjustmentOp::Levels {
-                    in_black: 0.0,
-                    in_white: 1.0,
-                    gamma: 1.0,
-                    out_black: 0.0,
-                    out_white: 1.0,
-                });
-            } else if cmd && i.key_pressed(Key::M) {
-                trigger_open_adj = Some(AdjustmentOp::Curves {
-                    points: vec![[0.0, 0.0], [1.0, 1.0]],
-                });
-            } else if cmd && shift && i.key_pressed(Key::U) {
-                let aid = tab.doc.active_layer_id;
-                if apply_adjustment_commit(&mut tab.doc, aid, &AdjustmentOp::Desaturate) {
-                    record_action_step(
-                        &mut self.action_recipe,
-                        RecipeStep::adjustment(AdjustmentOp::Desaturate),
-                    );
-                }
-            } else if cmd && i.key_pressed(Key::U) {
-                trigger_open_adj = Some(AdjustmentOp::HueSaturation {
-                    hue_deg: 0.0,
-                    saturation: 0.0,
-                    lightness: 0.0,
-                });
-            } else if cmd && alt && !shift && i.key_pressed(Key::I) {
-                trigger_image_size = true;
-            } else if cmd && alt && !shift && i.key_pressed(Key::C) {
-                trigger_canvas_size = true;
-            } else if cmd && i.key_pressed(Key::I) && !shift {
-                let aid = tab.doc.active_layer_id;
-                if apply_adjustment_commit(&mut tab.doc, aid, &AdjustmentOp::Invert) {
-                    record_action_step(
-                        &mut self.action_recipe,
-                        RecipeStep::adjustment(AdjustmentOp::Invert),
-                    );
-                }
-            } else if cmd && shift && i.key_pressed(Key::I) {
-                tab.doc.invert_selection();
-            } else if cmd && shift && i.key_pressed(Key::CloseBracket) {
-                arrange = Some(0);
-            } else if cmd && i.key_pressed(Key::CloseBracket) {
-                arrange = Some(1);
-            } else if cmd && shift && i.key_pressed(Key::OpenBracket) {
-                arrange = Some(3);
-            } else if cmd && i.key_pressed(Key::OpenBracket) {
-                arrange = Some(2);
-            } else if cmd && i.key_pressed(Key::R) {
-                tab.viewport.show_rulers = !tab.viewport.show_rulers;
-            } else if cmd && i.key_pressed(Key::Quote) {
-                trigger_toggle_grid = true;
-            } else if cmd && shift && i.key_pressed(Key::Semicolon) {
-                trigger_toggle_snap = true;
-            } else if cmd && !shift && i.key_pressed(Key::Semicolon) {
-                tab.viewport.show_guides = !tab.viewport.show_guides;
-            } else if cmd && (i.key_pressed(Key::Plus) || i.key_pressed(Key::Equals)) {
-                tab.viewport.step_zoom(1.25);
-            } else if cmd && i.key_pressed(Key::Minus) {
-                tab.viewport.step_zoom(0.8);
-            } else if !tab.viewport.text_edit_active()
-                && (i.modifiers == Modifiers::NONE || i.modifiers == Modifiers::SHIFT)
-                && i.key_pressed(Key::Tab)
-            {
-                if shift {
-                    trigger_toggle_docks = true;
-                } else {
-                    trigger_toggle_panels = true;
-                }
-            } else if i.modifiers == Modifiers::SHIFT && i.key_pressed(Key::Backspace) {
-                trigger_fill_dialog = true;
-            } else if i.modifiers == Modifiers::ALT
-                && (i.key_pressed(Key::Backspace) || i.key_pressed(Key::Delete))
-            {
-                fill_foreground = true;
-            } else if cmd
-                && !alt
-                && !shift
-                && (i.key_pressed(Key::Backspace) || i.key_pressed(Key::Delete))
-            {
-                fill_background = true;
-            } else if tab.viewport.active_edit_session().is_none()
-                && !tab.viewport.text_edit_active()
-                && (i.modifiers == Modifiers::NONE || i.modifiers == Modifiers::SHIFT)
-                && (i.key_pressed(Key::ArrowLeft)
-                    || i.key_pressed(Key::ArrowRight)
-                    || i.key_pressed(Key::ArrowUp)
-                    || i.key_pressed(Key::ArrowDown))
-            {
-                let amount = if shift { 10 } else { 1 };
-                let dx = if i.key_pressed(Key::ArrowLeft) {
-                    -amount
-                } else if i.key_pressed(Key::ArrowRight) {
-                    amount
-                } else {
-                    0
-                };
-                let dy = if i.key_pressed(Key::ArrowUp) {
-                    -amount
-                } else if i.key_pressed(Key::ArrowDown) {
-                    amount
-                } else {
-                    0
-                };
-                nudge = Some((dx, dy));
-            } else if shift && i.key_pressed(Key::OpenBracket) {
-                hardness_delta = Some(-0.10);
-            } else if shift && i.key_pressed(Key::CloseBracket) {
-                hardness_delta = Some(0.10);
-            } else if i.modifiers == Modifiers::SHIFT && i.key_pressed(Key::B) {
-                self.active_tool = if self.active_tool == ToolId::Pencil {
-                    ToolId::Brush
-                } else {
-                    ToolId::Pencil
-                };
-            } else if i.modifiers == Modifiers::SHIFT && i.key_pressed(Key::E) {
-                self.active_tool = if self.active_tool == ToolId::BackgroundEraser {
-                    ToolId::Eraser
-                } else {
-                    ToolId::BackgroundEraser
-                };
-            } else if i.modifiers == Modifiers::NONE && !tab.viewport.text_edit_active() {
-                if i.key_pressed(Key::Q) {
-                    tab.doc.toggle_quick_mask();
-                } else if i.key_pressed(Key::V) {
-                    self.active_tool = ToolId::Move;
-                } else if i.key_pressed(Key::C) {
-                    self.active_tool = ToolId::Crop;
-                } else if i.key_pressed(Key::B) {
-                    self.active_tool = ToolId::Brush;
-                } else if i.key_pressed(Key::E) {
-                    self.active_tool = ToolId::Eraser;
-                } else if i.key_pressed(Key::H) {
-                    self.active_tool = ToolId::Hand;
-                } else if i.key_pressed(Key::Z) {
-                    self.active_tool = ToolId::Zoom;
-                } else if i.key_pressed(Key::F) {
-                    trigger_screen_mode = true;
-                } else if i.key_pressed(Key::M) {
-                    self.active_tool = ToolId::Marquee;
-                } else if i.key_pressed(Key::L) {
-                    self.active_tool = ToolId::Lasso;
-                } else if i.key_pressed(Key::W) {
-                    self.active_tool = ToolId::MagicWand;
-                } else if i.key_pressed(Key::I) {
-                    self.active_tool = ToolId::Eyedropper;
-                } else if i.key_pressed(Key::J) {
-                    self.active_tool = ToolId::SpotHealing;
-                } else if i.key_pressed(Key::S) {
-                    self.active_tool = ToolId::CloneStamp;
-                } else if i.key_pressed(Key::R) {
-                    self.active_tool = ToolId::BlurSharpen;
-                } else if i.key_pressed(Key::O) {
-                    self.active_tool = ToolId::DodgeBurn;
-                } else if i.key_pressed(Key::G) {
-                    self.active_tool = ToolId::Gradient;
-                } else if i.key_pressed(Key::P) {
-                    self.active_tool = ToolId::Pen;
-                } else if i.key_pressed(Key::T) {
-                    self.active_tool = ToolId::Type;
-                } else if i.key_pressed(Key::A) {
-                    self.active_tool = ToolId::PathSelection;
-                } else if i.key_pressed(Key::U) {
-                    self.active_tool = ToolId::VectorShape;
-                } else if i.key_pressed(Key::X) {
-                    tab.doc.swap_fg_bg();
-                } else if i.key_pressed(Key::D) {
-                    tab.doc.reset_fg_bg();
-                } else if i.key_pressed(Key::OpenBracket) {
-                    size_delta = Some(-4.0);
-                } else if i.key_pressed(Key::CloseBracket) {
-                    size_delta = Some(4.0);
-                } else if i.key_pressed(Key::Delete) || i.key_pressed(Key::Backspace) {
-                    delete_pressed = true;
-                } else if i.key_pressed(Key::Enter) {
-                    commit_active = true;
-                } else if i.key_pressed(Key::Escape) {
-                    cancel_active = true;
-                }
-            }
-        });
-
-        // Picking another tool commits whatever session was running, the way the editor does.
-        if self.active_tool != tool_before {
-            let filter = self.tool_opts.transform_filter;
-            let delete_cropped = self.tool_opts.crop.delete_cropped_pixels;
-            let crop_angle = self.tool_opts.crop.angle;
-            tab.viewport
-                .commit_edit_session(&mut tab.doc, filter, delete_cropped, crop_angle);
+        let outcome = {
+            let tab = &mut self.tabs[active_idx];
+            self.editor
+                .handle_shortcuts(ctx, &mut tab.doc, &mut tab.view, allow_shortcuts, true)
+        };
+        if let Some(step) = outcome.recorded_step {
+            record_action_step(&mut self.action_recipe, step);
         }
-
-        if let Some(sd) = size_delta {
-            self.adjust_active_brush_size(sd);
+        if outcome.trigger_preferences {
+            self.preferences_dialog.open = true;
         }
-        if let Some(hd) = hardness_delta {
-            self.adjust_active_brush_hardness(hd);
-        }
-        if trigger_copy {
-            self.copy_to_clipboard();
-        }
-        if trigger_cut {
-            self.cut_to_clipboard();
-        }
-        if let Some(mode) = trigger_paste {
-            self.paste_from_clipboard(mode);
-        }
-
-        if commit_active {
-            let filter = self.tool_opts.transform_filter;
-            let del_crop = self.tool_opts.crop.delete_cropped_pixels;
-            let crop_angle = self.tool_opts.crop.angle;
-            let sel_op = self.tool_opts.selection_op;
-            let pen_opts = self.tool_opts.pen;
-            let cur = self.cur_mut();
-            if cur.viewport.free_transform.is_some() {
-                cur.viewport.commit_free_transform(&mut cur.doc, filter);
-            } else if cur.viewport.crop_rect.is_some() {
-                cur.viewport.commit_crop(&mut cur.doc, del_crop, crop_angle);
-            } else {
-                cur.viewport.commit_active_lasso(&mut cur.doc, sel_op);
-                if cur.viewport.has_pen_points() {
-                    cur.viewport.commit_pen_path(&mut cur.doc, &pen_opts, false);
-                }
-            }
-        }
-        if cancel_active {
-            let cur = self.cur_mut();
-            cur.viewport.cancel_free_transform(&mut cur.doc);
-            cur.viewport.cancel_crop();
-            cur.viewport.cancel_active_lasso();
-            cur.viewport.cancel_pen_path();
-        }
-        if trigger_free_transform {
-            let cur = self.cur_mut();
-            cur.viewport.begin_free_transform(&cur.doc);
-        }
-        if trigger_repeat_transform {
-            self.repeat_last_transform();
-        }
-        if trigger_group {
-            let n = self.cur().doc.layers.len() + 1;
-            let ids = self.cur().doc.selected_layer_ids();
-            self.cur_mut().doc.group_layers(&ids, format!("Group {n}"));
-        }
-        if trigger_ungroup {
-            let id = self.cur().doc.active_layer_id;
-            self.cur_mut().doc.ungroup_layer(id);
-        }
-        if trigger_repeat_filter && let Some(op) = self.last_filter {
-            let cur = self.cur_mut();
-            let aid = cur.doc.active_layer_id;
-            if apply_filter_commit(&mut cur.doc, aid, op) {
-                self.status_message = Some(format!("Applied {}", op.label()));
-            } else {
-                self.status_message = Some("Filter needs a raster layer".to_string());
-            }
-        }
-        if trigger_screen_mode {
+        if outcome.trigger_screen_mode {
             self.cycle_screen_mode(ctx);
         }
-        if trigger_toggle_panels {
+        if outcome.trigger_toggle_panels {
             self.panels_hidden = !self.panels_hidden;
-            self.status_message = Some(
+            self.editor.status_message = Some(
                 if self.panels_hidden {
                     "Panels hidden - press Tab to show them"
                 } else {
@@ -2395,9 +1785,9 @@ impl ImageBearApp {
                 .to_string(),
             );
         }
-        if trigger_toggle_docks {
+        if outcome.trigger_toggle_docks {
             self.docks_hidden = !self.docks_hidden;
-            self.status_message = Some(
+            self.editor.status_message = Some(
                 if self.docks_hidden {
                     "Dock panels hidden - press Shift+Tab to show them"
                 } else {
@@ -2406,204 +1796,30 @@ impl ImageBearApp {
                 .to_string(),
             );
         }
-        if trigger_toggle_grid {
-            let shown = {
-                let viewport = &mut self.cur_mut().viewport;
-                viewport.show_grid = !viewport.show_grid;
-                viewport.show_grid
-            };
-            self.status_message =
-                Some(if shown { "Grid shown" } else { "Grid hidden" }.to_string());
-        }
-        if trigger_toggle_snap {
-            let enabled = {
-                let viewport = &mut self.cur_mut().viewport;
-                viewport.snap_to_grid = !viewport.snap_to_grid;
-                viewport.snap_to_grid
-            };
-            self.status_message = Some(
-                if enabled {
-                    "Snap to grid enabled"
-                } else {
-                    "Snap to grid disabled"
-                }
-                .to_string(),
-            );
-        }
-        if let Some(kind) = arrange {
-            let id = self.cur().doc.active_layer_id;
-            let doc = &mut self.cur_mut().doc;
-            match kind {
-                0 => {
-                    doc.bring_layer_to_front(id);
-                }
-                1 => {
-                    doc.move_layer_up(id);
-                }
-                2 => {
-                    doc.move_layer_down(id);
-                }
-                _ => {
-                    doc.send_layer_to_back(id);
-                }
-            }
-        }
-        if delete_pressed {
-            match delete_shortcut_target(&mut self.cur_mut().doc) {
-                DeleteShortcutOutcome::Status(message) => {
-                    self.status_message = Some(message.to_string());
-                }
-                DeleteShortcutOutcome::FillDialog => {
-                    let mut dialog = SelectionFillDialog::open(&self.cur().doc);
-                    dialog.color = self.cur().doc.background.to_array();
-                    self.fill_dialog = Some(dialog);
-                    self.status_message =
-                        Some("Choose a fill for the background selection".to_string());
-                }
-            }
-        }
-        if trigger_merge_visible {
-            self.cur_mut().doc.merge_visible();
-            self.status_message = Some("Merged visible layers".to_string());
-        }
-        if let Some((dx, dy)) = nudge {
-            if self.active_tool == ToolId::Move {
-                if self.cur_mut().doc.nudge_selected_layers(dx, dy) {
-                    self.status_message = Some(format!("Nudged layers by {dx}, {dy} px"));
-                }
-            } else if matches!(
-                self.active_tool,
-                ToolId::Marquee | ToolId::Lasso | ToolId::MagicWand
-            ) {
-                if self.cur_mut().doc.nudge_selection(dx, dy) {
-                    self.status_message = Some(format!("Nudged selection by {dx}, {dy} px"));
-                } else {
-                    self.status_message = Some("No selection to nudge".to_string());
-                }
-            }
-        }
-        if trigger_fill_dialog {
-            self.fill_dialog = Some(SelectionFillDialog::open(&self.cur().doc));
-        }
-        if fill_foreground {
-            let color = self.cur().doc.foreground;
-            let on_mask = self.cur().doc.paint_target == PaintTarget::LayerMask;
-            let filled = if on_mask {
-                self.cur_mut().doc.fill_selected_mask(color, 1.0)
-            } else {
-                self.cur_mut().doc.fill_selection(color, 1.0)
-            };
-            self.status_message = Some(if filled {
-                "Filled with foreground color".to_string()
-            } else if on_mask {
-                "Fill needs a layer mask".to_string()
-            } else {
-                "Fill needs a raster layer".to_string()
-            });
-        }
-        if fill_background {
-            let color = self.cur().doc.background;
-            let on_mask = self.cur().doc.paint_target == PaintTarget::LayerMask;
-            let filled = if on_mask {
-                self.cur_mut().doc.fill_selected_mask(color, 1.0)
-            } else {
-                self.cur_mut().doc.fill_selection(color, 1.0)
-            };
-            self.status_message = Some(if filled {
-                "Filled with background color".to_string()
-            } else if on_mask {
-                "Fill needs a layer mask".to_string()
-            } else {
-                "Fill needs a raster layer".to_string()
-            });
-        }
-        if let Some(op) = trigger_open_adj {
-            self.adjustment_dialog = AdjustmentDialog::open(&mut self.cur_mut().doc, op);
-        }
-        if trigger_image_size {
-            self.image_size_dialog = Some(ImageSizeDialog::open(&self.cur().doc));
-        }
-        if trigger_canvas_size {
-            self.canvas_size_dialog = Some(CanvasSizeDialog::open(&self.cur().doc));
-        }
-        if trigger_close_tab {
+        if outcome.trigger_close_tab {
             self.close_tab(self.active_tab);
         }
-        if trigger_cycle_tab && self.tabs.len() > 1 {
+        if outcome.trigger_cycle_tab && self.tabs.len() > 1 {
             self.commit_edit_session(self.active_tab);
             self.active_tab = (self.active_tab + 1) % self.tabs.len();
             self.clear_active_modals();
         }
-        if trigger_new {
+        if outcome.trigger_new {
             self.open_new_document_dialog();
         }
-        if trigger_open {
+        if outcome.trigger_open {
             self.open_image_dialog();
         }
-        if trigger_save {
+        if outcome.trigger_save {
             self.save_active();
         }
-        if trigger_save_as {
+        if outcome.trigger_save_as {
             self.save_active_as();
         }
-        if trigger_save_for_web {
+        if outcome.trigger_save_for_web {
             self.save_for_web_dialog = Some(SaveForWebDialog::open(&self.cur().doc));
         }
-        space_held
-    }
-
-    fn run_quick_transform(&mut self, op: TransformQuickOp) {
-        let filter = self.tool_opts.transform_filter;
-        let cur = self.cur_mut();
-        if cur.viewport.free_transform.is_some() {
-            cur.viewport.apply_transform_quick_op(op);
-            return;
-        }
-        let id = cur.doc.active_layer_id;
-        match op {
-            TransformQuickOp::FlipH => {
-                if cur.doc.flip_layer(id, true) {
-                    cur.viewport.last_transform = Some(TransformRecipe::FlipH);
-                }
-            }
-            TransformQuickOp::FlipV => {
-                if cur.doc.flip_layer(id, false) {
-                    cur.viewport.last_transform = Some(TransformRecipe::FlipV);
-                }
-            }
-            TransformQuickOp::Rotate180 => {
-                cur.viewport.begin_free_transform(&cur.doc);
-                cur.viewport
-                    .apply_transform_quick_op(TransformQuickOp::Rotate180);
-                cur.viewport.commit_free_transform(&mut cur.doc, filter);
-            }
-            TransformQuickOp::Rotate90CW => {
-                cur.viewport.begin_free_transform(&cur.doc);
-                cur.viewport
-                    .apply_transform_quick_op(TransformQuickOp::Rotate90CW);
-                cur.viewport.commit_free_transform(&mut cur.doc, filter);
-            }
-            TransformQuickOp::Rotate90CCW => {
-                cur.viewport.begin_free_transform(&cur.doc);
-                cur.viewport
-                    .apply_transform_quick_op(TransformQuickOp::Rotate90CCW);
-                cur.viewport.commit_free_transform(&mut cur.doc, filter);
-            }
-        }
-    }
-
-    fn repeat_last_transform(&mut self) {
-        let message = {
-            let cur = self.cur_mut();
-            if cur.viewport.active_edit_session().is_some() {
-                "Finish the current edit before repeating a transform"
-            } else if cur.viewport.repeat_last_transform(&mut cur.doc) {
-                "Repeated last transform"
-            } else {
-                "No transform to repeat"
-            }
-        };
-        self.status_message = Some(message.to_string());
+        outcome.space_held
     }
 
     fn cycle_screen_mode(&mut self, ctx: &egui::Context) {
@@ -2611,47 +1827,10 @@ impl ImageBearApp {
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(
             self.screen_mode.fullscreen(),
         ));
-        self.status_message = Some(format!(
+        self.editor.status_message = Some(format!(
             "{} - press F for the next screen mode",
             self.screen_mode.label()
         ));
-    }
-
-    fn adjust_active_brush_size(&mut self, delta: f32) {
-        let target = match self.active_tool {
-            ToolId::Brush => Some(&mut self.tool_opts.brush.diameter),
-            ToolId::Pencil => Some(&mut self.tool_opts.pencil.diameter),
-            ToolId::Eraser => Some(&mut self.tool_opts.eraser.diameter),
-            ToolId::BackgroundEraser => Some(&mut self.tool_opts.background_eraser.diameter),
-            ToolId::CloneStamp => Some(&mut self.tool_opts.clone_stamp.diameter),
-            ToolId::SpotHealing if self.tool_opts.healing.mode != HealingMode::Patch => {
-                Some(&mut self.tool_opts.healing.diameter)
-            }
-            ToolId::BlurSharpen => Some(&mut self.tool_opts.filter_brush.diameter),
-            ToolId::DodgeBurn => Some(&mut self.tool_opts.dodge_burn.diameter),
-            _ => None,
-        };
-        if let Some(d) = target {
-            *d = (*d + delta).clamp(1.0, 500.0);
-        }
-    }
-
-    fn adjust_active_brush_hardness(&mut self, delta: f32) {
-        let target = match self.active_tool {
-            ToolId::Brush => Some(&mut self.tool_opts.brush.hardness),
-            ToolId::Eraser => Some(&mut self.tool_opts.eraser.hardness),
-            ToolId::BackgroundEraser => Some(&mut self.tool_opts.background_eraser.hardness),
-            ToolId::CloneStamp => Some(&mut self.tool_opts.clone_stamp.hardness),
-            ToolId::SpotHealing if self.tool_opts.healing.mode != HealingMode::Patch => {
-                Some(&mut self.tool_opts.healing.hardness)
-            }
-            ToolId::BlurSharpen => Some(&mut self.tool_opts.filter_brush.hardness),
-            ToolId::DodgeBurn => Some(&mut self.tool_opts.dodge_burn.hardness),
-            _ => None,
-        };
-        if let Some(h) = target {
-            *h = (*h + delta).clamp(0.0, 1.0);
-        }
     }
 
     fn show_new_document_modal(&mut self, ctx: &egui::Context) {
@@ -2842,14 +2021,14 @@ impl ImageBearApp {
                 clipboard_payload = Some(payload);
             }
             let mut tab = self.make_tab(doc);
-            tab.viewport.request_fit();
+            tab.view.viewport.request_fit();
             self.tabs.push(tab);
             self.active_tab = self.tabs.len() - 1;
             if clipboard_payload.is_some() {
-                self.clipboard = clipboard_payload;
+                self.editor.clipboard = clipboard_payload;
             }
             self.clear_active_modals();
-            self.status_message = Some(if paste_clipboard {
+            self.editor.status_message = Some(if paste_clipboard {
                 if pasted_clipboard {
                     format!(
                         "Created {} ({}x{}) and pasted clipboard image",
@@ -2882,545 +2061,13 @@ impl ImageBearApp {
         }
     }
 
-    fn show_selection_modals(&mut self, ctx: &egui::Context) {
-        if self.feather_open {
-            let mut open = self.feather_open;
-            let mut apply = false;
-            let mut cancel = false;
-            egui::Window::new("Feather Selection")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Feather Radius:");
-                        ui.add(
-                            egui::DragValue::new(&mut self.feather_radius)
-                                .range(0.5..=100.0)
-                                .speed(0.5)
-                                .suffix(" px"),
-                        );
-                    });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Apply").clicked() {
-                            apply = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if apply {
-                let rad = self.feather_radius;
-                self.cur_mut().doc.feather_selection(rad);
-                self.feather_open = false;
-            } else if cancel || !open {
-                self.feather_open = false;
-            }
-        }
-
-        if self.expand_open {
-            let mut open = self.expand_open;
-            let mut apply = false;
-            let mut cancel = false;
-            egui::Window::new("Expand / Contract Selection")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Delta (+Expand / -Contract):");
-                        ui.add(
-                            egui::DragValue::new(&mut self.expand_delta)
-                                .range(-100..=100)
-                                .suffix(" px"),
-                        );
-                    });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Apply").clicked() {
-                            apply = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if apply {
-                let delta = self.expand_delta;
-                self.cur_mut().doc.expand_contract_selection(delta);
-                self.expand_open = false;
-            } else if cancel || !open {
-                self.expand_open = false;
-            }
-        }
-
-        if self.border_open {
-            let mut open = self.border_open;
-            let mut apply = false;
-            let mut cancel = false;
-            egui::Window::new("Border Selection")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Width:");
-                        ui.add(
-                            egui::DragValue::new(&mut self.border_width)
-                                .range(1..=100)
-                                .suffix(" px"),
-                        );
-                    });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Apply").clicked() {
-                            apply = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if apply {
-                let w = self.border_width;
-                self.cur_mut().doc.border_selection(w);
-                self.border_open = false;
-            } else if cancel || !open {
-                self.border_open = false;
-            }
-        }
-
-        if self.smooth_open {
-            let mut open = self.smooth_open;
-            let mut apply = false;
-            let mut cancel = false;
-            egui::Window::new("Smooth Selection")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Sample Radius:");
-                        ui.add(
-                            egui::DragValue::new(&mut self.smooth_radius)
-                                .range(1..=50)
-                                .suffix(" px"),
-                        );
-                    });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Apply").clicked() {
-                            apply = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if apply {
-                let r = self.smooth_radius;
-                self.cur_mut().doc.smooth_selection(r);
-                self.smooth_open = false;
-            } else if cancel || !open {
-                self.smooth_open = false;
-            }
-        }
-
-        if self.transform_selection_open {
-            let mut open = self.transform_selection_open;
-            let mut apply = false;
-            let mut cancel = false;
-            egui::Window::new("Transform Selection")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    ui.weak("Transforms the selection around its bounding-box centre.");
-                    egui::Grid::new("transform_selection_grid")
-                        .num_columns(2)
-                        .spacing([10.0, 6.0])
-                        .show(ui, |ui| {
-                            ui.label("X Offset:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.transform_selection_x)
-                                    .speed(1.0)
-                                    .suffix(" px"),
-                            );
-                            ui.end_row();
-                            ui.label("Y Offset:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.transform_selection_y)
-                                    .speed(1.0)
-                                    .suffix(" px"),
-                            );
-                            ui.end_row();
-                            ui.label("Width:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.transform_selection_width)
-                                    .range(1.0..=1000.0)
-                                    .speed(1.0)
-                                    .suffix(" %"),
-                            );
-                            ui.end_row();
-                            ui.label("Height:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.transform_selection_height)
-                                    .range(1.0..=1000.0)
-                                    .speed(1.0)
-                                    .suffix(" %"),
-                            );
-                            ui.end_row();
-                            ui.label("Angle:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.transform_selection_angle)
-                                    .range(-360.0..=360.0)
-                                    .speed(0.5)
-                                    .suffix("°"),
-                            );
-                            ui.end_row();
-                        });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Apply").clicked() {
-                            apply = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if apply {
-                let sx = self.transform_selection_width / 100.0;
-                let sy = self.transform_selection_height / 100.0;
-                let x = self.transform_selection_x;
-                let y = self.transform_selection_y;
-                let angle = self.transform_selection_angle;
-                let transformed = self.cur_mut().doc.transform_selection(x, y, sx, sy, angle);
-                self.status_message = Some(
-                    if transformed {
-                        "Transformed selection"
-                    } else {
-                        "No selection to transform"
-                    }
-                    .to_string(),
-                );
-                self.transform_selection_open = false;
-            } else if cancel || !open {
-                self.transform_selection_open = false;
-            }
-        }
-
-        if self.color_range_open {
-            let mut open = self.color_range_open;
-            let mut apply = false;
-            let mut cancel = false;
-            let fg = self.cur().doc.foreground;
-            egui::Window::new("Color Range")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Color:");
-                        ui.color_edit_button_srgb(&mut self.color_range_target);
-                        if ui.button("Use Foreground").clicked() {
-                            self.color_range_target = [fg.r, fg.g, fg.b];
-                        }
-                    });
-                    ui.add(
-                        egui::Slider::new(&mut self.color_range_tolerance, 0..=255)
-                            .text("Fuzziness"),
-                    );
-                    ui.checkbox(&mut self.color_range_contiguous, "Contiguous");
-                    egui::ComboBox::from_label("Operation")
-                        .selected_text(match self.color_range_op {
-                            SelectionOp::Replace => "Replace",
-                            SelectionOp::Add => "Add to Selection",
-                            SelectionOp::Subtract => "Subtract from Selection",
-                            SelectionOp::Intersect => "Intersect with Selection",
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(
-                                &mut self.color_range_op,
-                                SelectionOp::Replace,
-                                "Replace",
-                            );
-                            ui.selectable_value(
-                                &mut self.color_range_op,
-                                SelectionOp::Add,
-                                "Add to Selection",
-                            );
-                            ui.selectable_value(
-                                &mut self.color_range_op,
-                                SelectionOp::Subtract,
-                                "Subtract from Selection",
-                            );
-                            ui.selectable_value(
-                                &mut self.color_range_op,
-                                SelectionOp::Intersect,
-                                "Intersect with Selection",
-                            );
-                        });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Apply").clicked() {
-                            apply = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if apply {
-                let [r, g, b] = self.color_range_target;
-                let tolerance = self.color_range_tolerance;
-                let contiguous = self.color_range_contiguous;
-                let op = self.color_range_op;
-                let target = ColorRgba8::from_rgba(r, g, b, 255);
-                self.cur_mut()
-                    .doc
-                    .color_range_selection(target, tolerance, contiguous, op);
-                self.status_message = Some("Applied Color Range selection".to_string());
-                self.color_range_open = false;
-            } else if cancel || !open {
-                self.color_range_open = false;
-            }
-        }
-
-        if self.refine_edge_open {
-            let mut open = self.refine_edge_open;
-            let mut apply = false;
-            let mut cancel = false;
-            egui::Window::new("Refine Selection")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    egui::Grid::new("refine_edge_grid")
-                        .num_columns(2)
-                        .spacing([10.0, 6.0])
-                        .show(ui, |ui| {
-                            ui.label("Smooth:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.refine_smooth)
-                                    .range(0..=50)
-                                    .suffix(" px"),
-                            );
-                            ui.end_row();
-                            ui.label("Feather:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.refine_feather)
-                                    .range(0.0..=100.0)
-                                    .speed(0.5)
-                                    .suffix(" px"),
-                            );
-                            ui.end_row();
-                            ui.label("Contrast:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.refine_contrast)
-                                    .range(-100.0..=100.0)
-                                    .speed(1.0)
-                                    .suffix(" %"),
-                            );
-                            ui.end_row();
-                            ui.label("Shift Edge:");
-                            ui.add(
-                                egui::DragValue::new(&mut self.refine_shift)
-                                    .range(-100..=100)
-                                    .suffix(" px"),
-                            );
-                            ui.end_row();
-                        });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui.button("Apply").clicked() {
-                            apply = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if apply {
-                let smooth = self.refine_smooth;
-                let feather = self.refine_feather;
-                let contrast = self.refine_contrast / 100.0;
-                let shift = self.refine_shift;
-                let refined = self
-                    .cur_mut()
-                    .doc
-                    .refine_selection(smooth, feather, contrast, shift);
-                self.status_message = Some(
-                    if refined {
-                        "Refined selection edge"
-                    } else {
-                        "No selection edge to refine"
-                    }
-                    .to_string(),
-                );
-                self.refine_edge_open = false;
-            } else if cancel || !open {
-                self.refine_edge_open = false;
-            }
-        }
-
-        if self.save_selection_open {
-            let mut open = self.save_selection_open;
-            let mut apply = false;
-            let mut cancel = false;
-            let has_sel = !self.cur().doc.selection.is_empty();
-            egui::Window::new("Save Selection")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    if !has_sel {
-                        ui.weak("There is no active selection to save.");
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label("Name:");
-                        ui.text_edit_singleline(&mut self.save_selection_name);
-                    });
-                    ui.weak("An existing name is replaced.");
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(
-                                has_sel && !self.save_selection_name.trim().is_empty(),
-                                egui::Button::new("Save"),
-                            )
-                            .clicked()
-                        {
-                            apply = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if apply {
-                let name = self.save_selection_name.trim().to_string();
-                if self.cur_mut().doc.save_selection(&name) {
-                    self.status_message = Some(format!("Saved selection \"{name}\""));
-                }
-                self.save_selection_open = false;
-            } else if cancel || !open {
-                self.save_selection_open = false;
-            }
-        }
-
-        if self.load_selection_open {
-            let mut open = self.load_selection_open;
-            let mut load = false;
-            let mut delete = false;
-            let mut cancel = false;
-            let names: Vec<String> = self
-                .cur()
-                .doc
-                .saved_selections
-                .iter()
-                .map(|s| s.name.clone())
-                .collect();
-            egui::Window::new("Load Selection")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_pos(ctx.content_rect().center())
-                .pivot(egui::Align2::CENTER_CENTER)
-                .movable(true)
-                .show(ctx, |ui| {
-                    if names.is_empty() {
-                        ui.weak("No saved selections in this document.");
-                    }
-                    egui::ScrollArea::vertical()
-                        .max_height(180.0)
-                        .show(ui, |ui| {
-                            for name in &names {
-                                ui.selectable_value(
-                                    &mut self.load_selection_choice,
-                                    name.clone(),
-                                    name,
-                                );
-                            }
-                        });
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(
-                                !self.load_selection_choice.is_empty(),
-                                egui::Button::new("Load"),
-                            )
-                            .clicked()
-                        {
-                            load = true;
-                        }
-                        if ui
-                            .add_enabled(!names.is_empty(), egui::Button::new("Delete"))
-                            .clicked()
-                        {
-                            delete = true;
-                        }
-                        if ui.button("Cancel").clicked() {
-                            cancel = true;
-                        }
-                    });
-                });
-            if delete {
-                let name = self.load_selection_choice.clone();
-                if self.cur_mut().doc.delete_saved_selection(&name) {
-                    self.status_message = Some(format!("Deleted saved selection \"{name}\""));
-                }
-                self.load_selection_choice = self
-                    .cur()
-                    .doc
-                    .saved_selections
-                    .first()
-                    .map(|s| s.name.clone())
-                    .unwrap_or_default();
-            } else if load {
-                let name = self.load_selection_choice.clone();
-                if self.cur_mut().doc.load_selection(&name) {
-                    self.status_message = Some(format!("Loaded selection \"{name}\""));
-                }
-                self.load_selection_open = false;
-            } else if cancel || !open {
-                self.load_selection_open = false;
-            }
-        }
-    }
-
     fn show_preferences_window(&mut self, ctx: &egui::Context) {
         let changed =
             show_preferences_modal(ctx, &mut self.preferences, &mut self.preferences_dialog);
         if !changed.any() {
             return;
         }
+        self.editor.shortcuts = self.preferences.shortcuts().clone();
         if changed.history {
             let states = self.preferences.history_states();
             let bytes = self.preferences.history_memory_bytes();
@@ -3432,7 +2079,7 @@ impl ImageBearApp {
         if changed.texture_cache {
             let bytes = self.preferences.texture_cache_bytes();
             for tab in &mut self.tabs {
-                tab.tex_cache.set_budget(bytes);
+                tab.view.tex_cache.set_budget(bytes);
             }
         }
         if changed.appearance {
@@ -3478,8 +2125,8 @@ impl ImageBearApp {
                 doc.history.memory_bytes() as f64 / (1024.0 * 1024.0),
                 doc.history.max_bytes() / (1024 * 1024),
                 doc.total_allocated_tiles(),
-                tab.tex_cache.cached_tile_count(),
-                tab.tex_cache.memory_bytes() as f64 / (1024.0 * 1024.0),
+                tab.view.tex_cache.cached_tile_count(),
+                tab.view.tex_cache.memory_bytes() as f64 / (1024.0 * 1024.0),
             ));
         }
         out
@@ -3554,7 +2201,7 @@ impl ImageBearApp {
         self.update_check_quiet = quiet;
         if !quiet {
             self.update_status = None;
-            self.status_message = Some("Checking for updates...".to_string());
+            self.editor.status_message = Some("Checking for updates...".to_string());
         }
     }
 
@@ -3569,7 +2216,7 @@ impl ImageBearApp {
         };
         self.update_check = None;
         let quiet = std::mem::take(&mut self.update_check_quiet);
-        self.status_message = Some(match &status {
+        self.editor.status_message = Some(match &status {
             UpdateStatus::UpToDate { latest, .. } => {
                 format!("ImageBear {latest} is the latest release.")
             }
@@ -3833,7 +2480,7 @@ impl eframe::App for ImageBearApp {
             let action = show_welcome_page(
                 ui,
                 self.app_icon.as_ref(),
-                self.status_message.as_deref(),
+                self.editor.status_message.as_deref(),
                 self.clipboard_preview,
                 self.file_drops_available,
                 self.x11_available,
@@ -3876,21 +2523,7 @@ impl eframe::App for ImageBearApp {
         // Track changes on active tab so Layer & Navigator thumbnails stay fresh without idle work.
         {
             let cur = self.cur_mut();
-            let hlen = cur.doc.history.entries().len();
-            let hidx = cur.doc.history.current_index();
-            let aid = cur.doc.active_layer_id.0;
-            if !cur.doc.dirty.is_empty()
-                || hlen != cur.last_hist_len
-                || hidx != cur.last_hist_idx
-                || aid != cur.last_active_id
-            {
-                cur.last_hist_len = hlen;
-                cur.last_hist_idx = hidx;
-                cur.last_active_id = aid;
-                cur.thumb_gen = cur.thumb_gen.saturating_add(1);
-            }
-            cur.thumb_cache
-                .sync_if_needed(&ctx, &cur.doc, cur.thumb_gen);
+            cur.view.sync_thumbnails(&ctx, &cur.doc);
         }
 
         self.autosave_recovery(&ctx, Instant::now());
@@ -3901,22 +2534,23 @@ impl eframe::App for ImageBearApp {
             .fill(pal.bar_bg)
             .stroke(Stroke::new(1.0, pal.border))
             .inner_margin(egui::Margin::symmetric(10, 4));
-        let has_style_clipboard = self.style_clipboard.is_some();
+        let has_style_clipboard = self.editor.style_clipboard.is_some();
+        let last_filter = self.editor.last_filter;
         if !self.screen_mode.hides_menu() {
             egui::Panel::top("menu_bar")
                 .frame(bar_frame)
                 .show(ui, |ui| {
-                    let dock_open = &mut self.right_dock_open;
+                    let dock_open = &mut self.editor.right_dock_open;
                     let brightness = self.brightness;
                     let cur = &mut self.tabs[self.active_tab];
                     menu_action = show_menu_bar(
                         ui,
                         &mut cur.doc,
-                        &mut cur.viewport,
+                        &mut cur.view.viewport,
                         dock_open,
                         &mut cur.timeline_state.open,
                         brightness,
-                        self.last_filter,
+                        last_filter,
                         self.ui_scale,
                         self.recent.paths(),
                         self.preferences.reopen_last_session(),
@@ -3929,11 +2563,31 @@ impl eframe::App for ImageBearApp {
 
         match menu_action {
             MenuAction::None => {}
-            MenuAction::Cut => self.cut_to_clipboard(),
-            MenuAction::Copy => self.copy_to_clipboard(),
-            MenuAction::Paste => self.paste_from_clipboard(PasteMode::Normal),
-            MenuAction::PasteInto => self.paste_from_clipboard(PasteMode::Into),
-            MenuAction::PasteOutside => self.paste_from_clipboard(PasteMode::Outside),
+            MenuAction::Editor(action) => {
+                let outcome = {
+                    let cur = &mut self.tabs[self.active_tab];
+                    self.editor
+                        .apply_menu_action(&mut cur.doc, &mut cur.view, action)
+                };
+                if let Some(step) = outcome.recorded_step {
+                    record_action_step(&mut self.action_recipe, step);
+                }
+                if outcome.open_preferences {
+                    self.preferences_dialog.open = true;
+                }
+                if outcome.duplicate_document {
+                    let mut doc = self.cur().doc.clone();
+                    doc.name = format!("{} copy", doc.name);
+                    doc.history = Default::default();
+                    doc.dirty.mark_full();
+                    let mut tab = self.make_tab(doc);
+                    tab.view.viewport.request_fit();
+                    self.tabs.push(tab);
+                    self.active_tab = self.tabs.len() - 1;
+                    self.clear_active_modals();
+                    self.editor.status_message = Some("Duplicated document".to_string());
+                }
+            }
             MenuAction::ShowNewDocDialog => self.open_new_document_dialog(),
             MenuAction::OpenImage => self.open_image_dialog(),
             MenuAction::OpenRecent(index) => {
@@ -3960,256 +2614,15 @@ impl eframe::App for ImageBearApp {
             MenuAction::ExportPng => self.export_png_dialog(),
             MenuAction::ExportPdf => self.export_pdf_dialog(),
             MenuAction::ExportSvg => self.export_svg_dialog(),
-            MenuAction::StartFreeTransform => {
-                let cur = self.cur_mut();
-                cur.viewport.begin_free_transform(&cur.doc);
-            }
-            MenuAction::RepeatTransform => self.repeat_last_transform(),
-            MenuAction::SetBackgroundLock(locked) => {
-                if self.cur_mut().doc.set_background_locked(locked) {
-                    self.status_message = Some(
-                        if locked {
-                            "Background locked"
-                        } else {
-                            "Background unlocked"
-                        }
-                        .to_string(),
-                    );
-                }
-            }
-            MenuAction::QuickTransform(op) => self.run_quick_transform(op),
-            MenuAction::ShowFillDialog => {
-                self.fill_dialog = Some(SelectionFillDialog::open(&self.cur().doc));
-            }
-            MenuAction::ShowStrokeDialog => {
-                self.stroke_dialog = Some(SelectionStrokeDialog::open(&self.cur().doc));
-            }
             MenuAction::StartActionRecording => {
                 self.action_recipe = Some(Recipe::new());
-                self.status_message = Some(
+                self.editor.status_message = Some(
                     "Recording actions. Image Size, Rotate/Flip Canvas, a destructive Adjustment or a Filter are recorded; stop from File to save the recipe."
                         .to_string(),
                 );
             }
             MenuAction::StopActionRecording => self.stop_action_recording(),
-            MenuAction::ShowImageSize => {
-                self.image_size_dialog = Some(ImageSizeDialog::open(&self.cur().doc));
-            }
-            MenuAction::ShowCanvasSize => {
-                self.canvas_size_dialog = Some(CanvasSizeDialog::open(&self.cur().doc));
-            }
-            MenuAction::OpenAdjustment(op) => {
-                if matches!(op, AdjustmentOp::Invert | AdjustmentOp::Desaturate) {
-                    let applied = {
-                        let cur = self.cur_mut();
-                        let aid = cur.doc.active_layer_id;
-                        apply_adjustment_commit(&mut cur.doc, aid, &op)
-                    };
-                    if applied {
-                        record_action_step(&mut self.action_recipe, RecipeStep::adjustment(op));
-                    }
-                } else {
-                    self.adjustment_dialog = AdjustmentDialog::open(&mut self.cur_mut().doc, op);
-                }
-            }
-            MenuAction::OpenFilter(op) => {
-                self.last_filter = Some(op);
-                self.filter_dialog = FilterDialog::open(&mut self.cur_mut().doc, op);
-            }
-            MenuAction::RepeatLastFilter => {
-                if let Some(op) = self.last_filter {
-                    let applied = {
-                        let cur = self.cur_mut();
-                        let aid = cur.doc.active_layer_id;
-                        apply_filter_commit(&mut cur.doc, aid, op)
-                    };
-                    if applied {
-                        self.status_message = Some(format!("Applied {}", op.label()));
-                        record_action_step(&mut self.action_recipe, RecipeStep::filter(op));
-                    } else {
-                        self.status_message = Some("Filter needs a raster layer".to_string());
-                    }
-                }
-            }
-            MenuAction::DuplicateDocument => {
-                let mut doc = self.cur().doc.clone();
-                doc.name = format!("{} copy", doc.name);
-                doc.history = Default::default();
-                doc.dirty.mark_full();
-                let mut tab = self.make_tab(doc);
-                tab.viewport.request_fit();
-                self.tabs.push(tab);
-                self.active_tab = self.tabs.len() - 1;
-                self.clear_active_modals();
-                self.status_message = Some("Duplicated document".to_string());
-            }
             MenuAction::CycleScreenMode => self.cycle_screen_mode(&ctx),
-            MenuAction::OpenLayerStyle(tab) => {
-                let aid = self.cur().doc.active_layer_id;
-                self.blending_dialog = BlendingOptionsDialog::open_at(&self.cur().doc, aid, tab);
-            }
-            MenuAction::CopyLayerStyle => {
-                let styles = self.cur().doc.active_layer().map(|l| l.styles);
-                if let Some(styles) = styles {
-                    self.style_clipboard = Some(styles);
-                    self.status_message = Some("Copied layer style".to_string());
-                }
-            }
-            MenuAction::PasteLayerStyle => {
-                let aid = self.cur().doc.active_layer_id;
-                let can_paste = self.cur().doc.layer(aid).is_some_and(|l| !l.is_group());
-                if let Some(styles) = self.style_clipboard
-                    && can_paste
-                    && self.cur_mut().doc.set_layer_styles(aid, styles)
-                {
-                    self.status_message = Some("Pasted layer style".to_string());
-                }
-            }
-            MenuAction::ClearLayerStyle => {
-                let aid = self.cur().doc.active_layer_id;
-                let can_clear = self.cur().doc.layer(aid).is_some_and(|l| !l.is_group());
-                if can_clear
-                    && self
-                        .cur_mut()
-                        .doc
-                        .set_layer_styles(aid, LayerStyles::default())
-                {
-                    self.status_message = Some("Cleared layer style".to_string());
-                }
-            }
-            MenuAction::ShowFeatherDialog => self.feather_open = true,
-            MenuAction::ShowExpandDialog => self.expand_open = true,
-            MenuAction::ShowBorderDialog => self.border_open = true,
-            MenuAction::ShowSmoothDialog => self.smooth_open = true,
-            MenuAction::ShowTransformSelectionDialog => {
-                self.transform_selection_x = 0.0;
-                self.transform_selection_y = 0.0;
-                self.transform_selection_width = 100.0;
-                self.transform_selection_height = 100.0;
-                self.transform_selection_angle = 0.0;
-                self.transform_selection_open = true;
-            }
-            MenuAction::ShowColorRangeDialog => {
-                let fg = self.cur().doc.foreground;
-                self.color_range_target = [fg.r, fg.g, fg.b];
-                self.color_range_open = true;
-            }
-            MenuAction::ShowRefineEdgeDialog => {
-                self.refine_smooth = 0;
-                self.refine_feather = 0.0;
-                self.refine_contrast = 0.0;
-                self.refine_shift = 0;
-                self.refine_edge_open = true;
-            }
-            MenuAction::ShowSaveSelectionDialog => {
-                self.save_selection_name =
-                    format!("Alpha {}", self.cur().doc.saved_selections.len() + 1);
-                self.save_selection_open = true;
-            }
-            MenuAction::ShowLoadSelectionDialog => {
-                self.load_selection_choice = self
-                    .cur()
-                    .doc
-                    .saved_selections
-                    .first()
-                    .map(|s| s.name.clone())
-                    .unwrap_or_default();
-                self.load_selection_open = true;
-            }
-            MenuAction::RotateCanvas90CW => {
-                if self.cur_mut().doc.rotate_canvas(1) {
-                    record_action_step(
-                        &mut self.action_recipe,
-                        RecipeStep::RotateCanvas { quarter_turns: 1 },
-                    );
-                }
-            }
-            MenuAction::RotateCanvas90CCW => {
-                if self.cur_mut().doc.rotate_canvas(-1) {
-                    record_action_step(
-                        &mut self.action_recipe,
-                        RecipeStep::RotateCanvas { quarter_turns: -1 },
-                    );
-                }
-            }
-            MenuAction::RotateCanvas180 => {
-                if self.cur_mut().doc.rotate_canvas(2) {
-                    record_action_step(
-                        &mut self.action_recipe,
-                        RecipeStep::RotateCanvas { quarter_turns: 2 },
-                    );
-                }
-            }
-            MenuAction::FlipCanvasH => {
-                if self.cur_mut().doc.flip_canvas(true) {
-                    record_action_step(
-                        &mut self.action_recipe,
-                        RecipeStep::FlipCanvas { horizontal: true },
-                    );
-                }
-            }
-            MenuAction::FlipCanvasV => {
-                if self.cur_mut().doc.flip_canvas(false) {
-                    record_action_step(
-                        &mut self.action_recipe,
-                        RecipeStep::FlipCanvas { horizontal: false },
-                    );
-                }
-            }
-            MenuAction::GroupLayers => {
-                let n = self.cur().doc.layers.len() + 1;
-                if self
-                    .cur_mut()
-                    .doc
-                    .group_active_layer(format!("Group {n}"))
-                    .is_some()
-                {
-                    self.status_message = Some("Grouped layer".to_string());
-                }
-            }
-            MenuAction::UngroupLayers => {
-                let id = self.cur().doc.active_layer_id;
-                if self.cur_mut().doc.ungroup_layer(id) {
-                    self.status_message = Some("Ungrouped layers".to_string());
-                } else {
-                    self.status_message = Some("Select a group layer to ungroup".to_string());
-                }
-            }
-            MenuAction::BringToFront => {
-                let id = self.cur().doc.active_layer_id;
-                self.cur_mut().doc.bring_layer_to_front(id);
-            }
-            MenuAction::SendToBack => {
-                let id = self.cur().doc.active_layer_id;
-                self.cur_mut().doc.send_layer_to_back(id);
-            }
-            MenuAction::GrowSelection => {
-                if !self.cur_mut().doc.grow_selection(32) {
-                    self.status_message = Some("Nothing to grow".to_string());
-                }
-            }
-            MenuAction::SimilarSelection => {
-                if !self.cur_mut().doc.similar_selection(32) {
-                    self.status_message = Some("Nothing to extend".to_string());
-                }
-            }
-            MenuAction::AutoTone => {
-                self.cur_mut().doc.auto_tone();
-            }
-            MenuAction::AutoContrast => {
-                self.cur_mut().doc.auto_contrast();
-            }
-            MenuAction::TrimTransparent => {
-                if !self.cur_mut().doc.trim_transparent() {
-                    self.status_message = Some("Nothing to trim (edges already tight)".to_string());
-                }
-            }
-            MenuAction::StampVisible => {
-                self.cur_mut().doc.stamp_visible();
-            }
-            MenuAction::FlattenImage => {
-                self.cur_mut().doc.flatten_image(ColorRgba8::WHITE);
-            }
             MenuAction::SetTheme(b) => {
                 self.brightness = b;
                 apply_theme(&ctx, b);
@@ -4221,7 +2634,6 @@ impl eframe::App for ImageBearApp {
                     self.preferences.save();
                 }
             }
-            MenuAction::ShowPreferences => self.preferences_dialog.open = true,
             MenuAction::CheckForUpdates => self.start_update_check(false),
             MenuAction::ShowSystemInfo => self.system_info_open = true,
             MenuAction::ShowAboutDialog => self.about_open = true,
@@ -4238,48 +2650,19 @@ impl eframe::App for ImageBearApp {
             egui::Panel::top("options_bar")
                 .frame(opts_frame)
                 .show(ui, |ui| {
-                    let tool = self.active_tool;
-                    let tool_opts = &mut self.tool_opts;
                     let cur = &mut self.tabs[self.active_tab];
-                    opt_action =
-                        show_options_bar(ui, tool, tool_opts, &mut cur.doc, &mut cur.viewport);
+                    opt_action = self.editor.show_options_bar_with_tail(
+                        ui,
+                        &mut cur.doc,
+                        &mut cur.view,
+                        |_| {},
+                    );
                 });
         }
-
-        match opt_action {
-            OptionsBarAction::None => {}
-            OptionsBarAction::StartFreeTransform => {
-                let cur = self.cur_mut();
-                cur.viewport.begin_free_transform(&cur.doc);
-            }
-            OptionsBarAction::CommitTransform => {
-                let filter = self.tool_opts.transform_filter;
-                let cur = self.cur_mut();
-                cur.viewport.commit_free_transform(&mut cur.doc, filter);
-            }
-            OptionsBarAction::CancelTransform => {
-                let cur = self.cur_mut();
-                cur.viewport.cancel_free_transform(&mut cur.doc);
-            }
-            OptionsBarAction::FlipActiveH => self.run_quick_transform(TransformQuickOp::FlipH),
-            OptionsBarAction::FlipActiveV => self.run_quick_transform(TransformQuickOp::FlipV),
-            OptionsBarAction::RotateActive90CW => {
-                self.run_quick_transform(TransformQuickOp::Rotate90CW);
-            }
-            OptionsBarAction::RotateActive90CCW => {
-                self.run_quick_transform(TransformQuickOp::Rotate90CCW);
-            }
-            OptionsBarAction::CommitCrop => {
-                let del = self.tool_opts.crop.delete_cropped_pixels;
-                let angle = self.tool_opts.crop.angle;
-                let cur = self.cur_mut();
-                cur.viewport.commit_crop(&mut cur.doc, del, angle);
-            }
-            OptionsBarAction::CancelCrop => self.cur_mut().viewport.cancel_crop(),
-            OptionsBarAction::OpenBlendingOptions => {
-                let aid = self.cur().doc.active_layer_id;
-                self.blending_dialog = BlendingOptionsDialog::open(&self.cur().doc, aid);
-            }
+        {
+            let cur = &mut self.tabs[self.active_tab];
+            self.editor
+                .apply_options_action(&mut cur.doc, &mut cur.view, opt_action);
         }
 
         // 3. Multi-Document Tab Strip
@@ -4375,7 +2758,7 @@ impl eframe::App for ImageBearApp {
             let cur = self.cur();
             ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
             ui.horizontal(|ui| {
-                ui.label(format!("{:.0}%", cur.viewport.zoom * 100.0));
+                ui.label(format!("{:.0}%", cur.view.viewport.zoom * 100.0));
                 ui.separator();
                 ui.label(format!(
                     "Doc: {}x{} px ({:.0} DPI)",
@@ -4391,7 +2774,7 @@ impl eframe::App for ImageBearApp {
                 ui.label(format!(
                     "Tiles: {} / {} GPU",
                     cur.doc.total_allocated_tiles(),
-                    cur.tex_cache.cached_tile_count()
+                    cur.view.tex_cache.cached_tile_count()
                 ));
                 if !cur.doc.selection.is_empty() {
                     let b = cur.doc.selection.bounds();
@@ -4409,11 +2792,11 @@ impl eframe::App for ImageBearApp {
                     ui.separator();
                     ui.label("Target: Layer Mask");
                 }
-                if let Some(pos) = cur.viewport.last_cursor_doc {
+                if let Some(pos) = cur.view.viewport.last_cursor_doc {
                     ui.separator();
                     ui.label(format!("X:{:.0} Y:{:.0}", pos.x, pos.y));
                 }
-                if let Some(msg) = &self.status_message {
+                if let Some(msg) = &self.editor.status_message {
                     ui.separator();
                     ui.label(egui::RichText::new(msg).color(THEME_TEXT));
                 }
@@ -4451,14 +2834,14 @@ impl eframe::App for ImageBearApp {
                         ui,
                         &ctx,
                         &mut cur.doc,
-                        cur.thumb_gen,
+                        cur.view.thumb_gen,
                         &mut cur.timeline_state,
                     );
                 });
         }
 
         // 5. Left Sleek Tool Strip (1-col 36px or 2-col 62px)
-        let strip_w = if self.tool_strip_double_col {
+        let strip_w = if self.editor.tool_strip_double_col {
             74.0
         } else {
             42.0
@@ -4467,21 +2850,18 @@ impl eframe::App for ImageBearApp {
             .fill(pal.panel_bg)
             .stroke(Stroke::new(1.0, pal.border))
             .inner_margin(egui::Margin::symmetric(3, 3));
-        let tool_before_strip = self.active_tool;
+        let tool_before_strip = self.editor.active_tool;
         if !all_panels_hidden {
             egui::Panel::left("tool_strip")
                 .resizable(false)
                 .exact_size(strip_w)
                 .frame(tool_strip_frame)
                 .show(ui, |ui| {
-                    let tool = &mut self.active_tool;
-                    let opts = &mut self.tool_opts;
-                    let dbl = &mut self.tool_strip_double_col;
                     let cur = &mut self.tabs[self.active_tab];
-                    show_tool_strip(ui, tool, opts, &mut cur.doc, dbl);
+                    self.editor.show_tool_strip(ui, &mut cur.doc);
                 });
         }
-        if self.active_tool != tool_before_strip {
+        if self.editor.active_tool != tool_before_strip {
             self.commit_edit_session(self.active_tab);
         }
 
@@ -4496,13 +2876,13 @@ impl eframe::App for ImageBearApp {
                 .exact_size(34.0)
                 .frame(rail_frame)
                 .show(ui, |ui| {
-                    show_mini_dock_rail(ui, &mut self.right_dock_state, &mut self.right_dock_open);
+                    self.editor.show_mini_dock_rail_with_host(ui, None);
                 });
         }
 
         // 7. 3-Pane Right Dock (Color|Swatches, Adjustments|Styles, Layers|History|Navigator)
         let mut dock_action = RightDockAction::None;
-        if self.right_dock_open && !dock_panels_hidden {
+        if self.editor.right_dock_open && !dock_panels_hidden {
             let dock_frame = egui::Frame::NONE
                 .fill(pal.panel_bg)
                 .stroke(Stroke::new(1.0, pal.border))
@@ -4516,148 +2896,87 @@ impl eframe::App for ImageBearApp {
                 .frame(dock_frame)
                 .show(ui, |ui| {
                     let cur = &mut self.tabs[self.active_tab];
-                    dock_action = show_right_dock(
+                    dock_action = self.editor.show_right_dock_with_host(
                         ui,
                         &mut cur.doc,
-                        &mut cur.viewport,
-                        &cur.thumb_cache,
-                        &mut self.right_dock_state,
-                        self.preferences.recent_colors_mut(),
-                        self.style_clipboard.is_some(),
+                        &mut cur.view,
+                        None,
                     );
                 });
         }
-        match dock_action {
-            RightDockAction::None => {}
-            RightDockAction::HistoryStatesChanged(states) => {
-                let changed = self.preferences.set_history_states(states);
-                let states = self.preferences.history_states();
-                for tab in &mut self.tabs {
-                    tab.doc.history.set_max_entries(states);
+        if let Some(change) = {
+            let cur = &mut self.tabs[self.active_tab];
+            self.editor.apply_dock_action(&mut cur.doc, dock_action)
+        } {
+            match change {
+                DockHistoryChange::States(states) => {
+                    let changed = self.preferences.set_history_states(states);
+                    let states = self.preferences.history_states();
+                    for tab in &mut self.tabs {
+                        tab.doc.history.set_max_entries(states);
+                    }
+                    if changed {
+                        self.preferences.save();
+                    }
                 }
-                if changed {
-                    self.preferences.save();
-                }
-            }
-            RightDockAction::HistoryMemoryChanged(megabytes) => {
-                let changed = self.preferences.set_history_memory_mb(megabytes);
-                let bytes = self.preferences.history_memory_bytes();
-                for tab in &mut self.tabs {
-                    tab.doc.history.set_max_bytes(bytes);
-                }
-                if changed {
-                    self.preferences.save();
-                }
-            }
-            RightDockAction::OpenBlendingOptions(lid) => {
-                self.blending_dialog = BlendingOptionsDialog::open(&self.cur().doc, lid);
-            }
-            RightDockAction::CopyLayerStyle(lid) => {
-                if let Some(styles) = self.cur().doc.layer(lid).map(|l| l.styles) {
-                    self.style_clipboard = Some(styles);
-                    self.status_message = Some("Copied layer style".to_string());
-                }
-            }
-            RightDockAction::PasteLayerStyle(lid) => {
-                if let Some(styles) = self.style_clipboard
-                    && self.cur_mut().doc.set_layer_styles(lid, styles)
-                {
-                    self.status_message = Some("Pasted layer style".to_string());
-                }
-            }
-            RightDockAction::ClearLayerStyle(lid) => {
-                if self
-                    .cur_mut()
-                    .doc
-                    .set_layer_styles(lid, LayerStyles::default())
-                {
-                    self.status_message = Some("Cleared layer style".to_string());
-                }
-            }
-            RightDockAction::AlignSelected(align) => self.align_selected_layers(align),
-            RightDockAction::DistributeSelected(axis) => self.distribute_selected_layers(axis),
-            RightDockAction::OpenAdjustment(op) => {
-                // The Adjustments panel always offers the dialog, so even one-click operations
-                // such as Invert can become live adjustment layers via its "Layer" button.
-                self.adjustment_dialog = AdjustmentDialog::open(&mut self.cur_mut().doc, op);
-            }
-            RightDockAction::EditEffect(lid) => {
-                if self.cur().doc.layer(lid).is_some_and(|l| l.is_adjustment()) {
-                    self.adjustment_dialog = AdjustmentDialog::open_existing(&self.cur().doc, lid);
-                } else if self.cur().doc.layer(lid).is_some_and(|l| l.is_filter()) {
-                    self.filter_dialog = FilterDialog::open_existing(&mut self.cur_mut().doc, lid);
+                DockHistoryChange::MemoryMb(megabytes) => {
+                    let changed = self.preferences.set_history_memory_mb(megabytes);
+                    let bytes = self.preferences.history_memory_bytes();
+                    for tab in &mut self.tabs {
+                        tab.doc.history.set_max_bytes(bytes);
+                    }
+                    if changed {
+                        self.preferences.save();
+                    }
                 }
             }
         }
 
         // 8. Central Canvas Viewport (must be added LAST in egui 0.37)
         let mut vp_action = ViewportAction::None;
-        let tabs = &mut self.tabs;
-        let active_tab = self.active_tab;
-        let tool = self.active_tool;
-        let opts = &mut self.tool_opts;
-        let msg = &mut self.status_message;
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| {
-                let cur = &mut tabs[active_tab];
-                vp_action = cur.viewport.show(
-                    ui,
-                    &mut cur.doc,
-                    &mut cur.tex_cache,
-                    tool,
-                    opts,
-                    space_held,
-                    msg,
-                );
-            });
-
-        match vp_action {
-            ViewportAction::None => {}
-            ViewportAction::StartFreeTransform => {
-                let cur = self.cur_mut();
-                cur.viewport.begin_free_transform(&cur.doc);
-            }
-            ViewportAction::ShowFeatherDialog => self.feather_open = true,
-            ViewportAction::ShowFillDialog => {
-                self.fill_dialog = Some(SelectionFillDialog::open(&self.cur().doc));
-            }
-            ViewportAction::ShowStrokeDialog => {
-                self.stroke_dialog = Some(SelectionStrokeDialog::open(&self.cur().doc));
-            }
+        {
+            let editor = &mut self.editor;
+            let cur = &mut self.tabs[self.active_tab];
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    vp_action = editor.show_viewport_with_overlay(
+                        ui,
+                        &mut cur.doc,
+                        &mut cur.view,
+                        space_held,
+                        |_, _| {},
+                    );
+                });
+        }
+        {
+            let cur = &mut self.tabs[self.active_tab];
+            self.editor
+                .apply_viewport_action(&cur.doc, &mut cur.view, vp_action);
         }
 
         self.show_new_document_modal(&ctx);
-        self.show_selection_modals(&ctx);
         self.show_about_modal(&ctx);
         self.show_preferences_window(&ctx);
         self.show_system_info_modal(&ctx);
         self.show_unsaved_modal(&ctx);
 
-        let cur = &mut self.tabs[self.active_tab];
-        show_blending_options_modal(&ctx, &mut cur.doc, &mut self.blending_dialog);
-        let mut recorded_step =
-            show_adjustment_modal(&ctx, &mut cur.doc, &mut self.adjustment_dialog);
-        if recorded_step.is_none() {
-            recorded_step = show_filter_modal(&ctx, &mut cur.doc, &mut self.filter_dialog);
-        }
-        if recorded_step.is_none() {
-            recorded_step = show_image_size_modal(&ctx, &mut cur.doc, &mut self.image_size_dialog);
-        }
-        show_canvas_size_modal(&ctx, &mut cur.doc, &mut self.canvas_size_dialog);
-        show_fill_modal(&ctx, &mut cur.doc, &mut self.fill_dialog);
-        show_stroke_modal(&ctx, &mut cur.doc, &mut self.stroke_dialog);
+        let recorded_step = {
+            let cur = &mut self.tabs[self.active_tab];
+            self.editor.show_modals(&ctx, &mut cur.doc)
+        };
+        let cur = &self.tabs[self.active_tab];
         show_export_modal(
             &ctx,
             &cur.doc,
             &mut self.export_dialog,
-            &mut self.status_message,
+            &mut self.editor.status_message,
             &mut self.preferences,
         );
         show_save_for_web_modal(
             &ctx,
             &mut self.save_for_web_dialog,
-            &mut self.status_message,
+            &mut self.editor.status_message,
             &mut self.preferences,
         );
 
@@ -4675,54 +2994,6 @@ impl eframe::App for ImageBearApp {
 fn record_action_step(recipe: &mut Option<Recipe>, step: RecipeStep) {
     if let Some(recipe) = recipe.as_mut() {
         recipe.push(step);
-    }
-}
-
-/// Delete precedence: a live pixel selection clears pixels on the active raster; otherwise
-/// Delete removes the active layer. Keeping the precondition here makes both paths testable
-/// without an egui context.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DeleteShortcutOutcome {
-    Status(&'static str),
-    FillDialog,
-}
-
-/// Delete precedence: a targeted mask fills its selection with the background luminance;
-/// a pixel selection clears to transparency except on a locked Background layer, which opens the
-/// Fill dialog; with no selection Delete removes the selected layer.
-fn delete_shortcut_target(doc: &mut CanvasDoc) -> DeleteShortcutOutcome {
-    use DeleteShortcutOutcome::{FillDialog, Status};
-
-    if doc.paint_target == PaintTarget::LayerMask {
-        if doc.selection.is_empty() {
-            return Status("Select an area to clear the mask");
-        }
-        return if doc.delete_selected_mask_pixels() {
-            Status("Cleared mask selection")
-        } else {
-            Status("Nothing to clear in the mask selection")
-        };
-    }
-
-    if doc.selection.is_empty() {
-        let id = doc.active_layer_id;
-        if doc.is_background_locked(id) {
-            Status("Background layer is locked")
-        } else if doc.delete_layer(id) {
-            Status("Deleted layer")
-        } else {
-            Status("Cannot delete the only layer")
-        }
-    } else if doc.is_background_locked(doc.active_layer_id) {
-        FillDialog
-    } else if doc.delete_selected_pixels() {
-        Status("Deleted selected pixels")
-    } else if doc.active_layer().is_some_and(|l| l.lock_alpha) {
-        Status("Layer alpha is locked")
-    } else if doc.active_layer().is_some_and(|l| l.as_raster().is_none()) {
-        Status("Delete needs a raster layer")
-    } else {
-        Status("Nothing to delete in the selection")
     }
 }
 
@@ -4969,7 +3240,7 @@ mod save_tracking_tests {
 
 #[cfg(test)]
 mod doc_unit_tests {
-    use super::{DeleteShortcutOutcome, DocUnit, delete_shortcut_target};
+    use super::DocUnit;
     use editor_core::{CanvasDoc, ColorRgba8, PaintTarget, PixelRect};
 
     #[test]
@@ -4996,6 +3267,7 @@ mod doc_unit_tests {
 
     #[test]
     fn delete_shortcut_clears_a_selection_then_deletes_the_layer() {
+        use editor_ui::{DeleteShortcutOutcome, delete_shortcut_target};
         let mut doc = CanvasDoc::new_blank("Delete", 8, 8, Some(ColorRgba8::WHITE));
         doc.add_raster_layer("Layer 2");
         doc.active_layer_mut()
@@ -5027,6 +3299,7 @@ mod doc_unit_tests {
 
     #[test]
     fn delete_background_selection_opens_fill_and_single_normal_layer_stays() {
+        use editor_ui::{DeleteShortcutOutcome, delete_shortcut_target};
         let mut background = CanvasDoc::new_blank("Bg", 8, 8, Some(ColorRgba8::WHITE));
         background.select_all();
         assert_eq!(
@@ -5048,6 +3321,7 @@ mod doc_unit_tests {
 
     #[test]
     fn unlocking_background_allows_delete_key() {
+        use editor_ui::{DeleteShortcutOutcome, delete_shortcut_target};
         let mut doc = CanvasDoc::new_blank("UnlockDelete", 8, 8, Some(ColorRgba8::WHITE));
         let background = doc.layers[0].id;
         doc.add_raster_layer("Top");
@@ -5067,6 +3341,7 @@ mod doc_unit_tests {
 
     #[test]
     fn delete_mask_selection_clears_mask_before_layer_content() {
+        use editor_ui::{DeleteShortcutOutcome, delete_shortcut_target};
         let mut doc = CanvasDoc::new_blank("Mask", 8, 8, Some(ColorRgba8::WHITE));
         let top = doc.add_raster_layer("Top");
         assert!(doc.add_layer_mask(top, true));

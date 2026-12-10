@@ -13,11 +13,12 @@ use egui::{
     TextureHandle, TextureOptions, TextureWrapMode, Vec2, pos2, vec2,
 };
 
-use crate::preferences::Preferences;
-use crate::theme::{
+use editor_ui::theme::{
     THEME_ACCENT, THEME_BAR_BG, THEME_BORDER, THEME_PANEL_BG, THEME_TEXT, THEME_TEXT_MUTED,
     THEME_WELL_BG,
 };
+
+use crate::preferences::Preferences;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PreviewViewMode {

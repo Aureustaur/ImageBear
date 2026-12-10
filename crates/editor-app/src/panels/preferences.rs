@@ -3,11 +3,14 @@
 
 use egui::Context;
 
-use crate::preferences::{
-    MAX_HISTORY_MEMORY_MB, MAX_HISTORY_STATES, MAX_TEXTURE_CACHE_MB, MAX_UI_SCALE,
-    MIN_HISTORY_MEMORY_MB, MIN_HISTORY_STATES, MIN_TEXTURE_CACHE_MB, MIN_UI_SCALE, Preferences,
+use editor_ui::{
+    MAX_HISTORY_MEMORY_MB, MAX_HISTORY_STATES, MIN_HISTORY_MEMORY_MB, MIN_HISTORY_STATES,
+    ShortcutAction, ShortcutBinding, ShortcutKey,
 };
-use crate::shortcuts::{ShortcutAction, ShortcutBinding, ShortcutKey};
+
+use crate::preferences::{
+    MAX_TEXTURE_CACHE_MB, MAX_UI_SCALE, MIN_TEXTURE_CACHE_MB, MIN_UI_SCALE, Preferences,
+};
 
 /// Settings changed by the dialog, so the app can apply the ones that live outside preferences.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

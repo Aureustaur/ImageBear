@@ -2,17 +2,12 @@
 
 mod app;
 mod background;
-mod canvas_cache;
 mod icon;
-mod icons;
 mod panels;
 mod preferences;
 mod recent_files;
 mod recovery;
-mod shortcuts;
-mod theme;
 mod updates;
-mod viewport;
 
 use std::path::PathBuf;
 

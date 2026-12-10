@@ -6,17 +6,11 @@ use std::path::{Path, PathBuf};
 use editor_core::{ColorRgba8, DEFAULT_HISTORY_LIMIT, ExportOptions, FillToolMode, ToolId};
 use serde::{Deserialize, Serialize};
 
-use crate::panels::options_bar::ToolOptions;
-use crate::panels::right_dock::{BotDockTab, MidDockTab, TopDockTab};
-use crate::shortcuts::{ShortcutAction, ShortcutBinding, ShortcutSettings};
-
-/// Bounds offered by the History panel and accepted from the settings file.
-pub const MIN_HISTORY_STATES: usize = 10;
-pub const MAX_HISTORY_STATES: usize = 1000;
-
-/// Undo-history memory budget bounds, in megabytes.
-pub const MIN_HISTORY_MEMORY_MB: usize = 64;
-pub const MAX_HISTORY_MEMORY_MB: usize = 16_384;
+use editor_ui::{
+    BotDockTab, MAX_HISTORY_MEMORY_MB, MAX_HISTORY_STATES, MIN_HISTORY_MEMORY_MB,
+    MIN_HISTORY_STATES, MidDockTab, ShortcutAction, ShortcutBinding, ShortcutSettings, ToolOptions,
+    TopDockTab,
+};
 const DEFAULT_HISTORY_MEMORY_MB: usize = 1024;
 
 /// Per-document tile-texture cache budget bounds, in megabytes.
@@ -38,8 +32,6 @@ pub const MIN_WINDOW_WIDTH: u32 = 1000;
 pub const MIN_WINDOW_HEIGHT: u32 = 680;
 const MAX_WINDOW_SIDE: u32 = 16_384;
 
-/// Number of recently picked colors kept in the Swatches panel.
-const MAX_RECENT_COLORS: usize = 12;
 /// Upper bound on user-saved export recipes.
 const MAX_EXPORT_RECIPES: usize = 32;
 
@@ -386,7 +378,6 @@ impl Preferences {
         changed
     }
 
-    #[cfg(test)]
     #[inline]
     pub fn recent_colors(&self) -> &[ColorRgba8] {
         &self.creative.recent_colors
@@ -722,17 +713,6 @@ fn parse_window_size(value: &str) -> Option<(u32, u32)> {
     Some((width.trim().parse().ok()?, height.trim().parse().ok()?))
 }
 
-/// Moves `color` to the front of the recent-color list and caps it.
-pub(crate) fn remember_recent_color(list: &mut Vec<ColorRgba8>, color: ColorRgba8) -> bool {
-    if list.first() == Some(&color) {
-        return false;
-    }
-    list.retain(|existing| existing != &color);
-    list.insert(0, color);
-    list.truncate(MAX_RECENT_COLORS);
-    true
-}
-
 /// The folder used for crash-recovery snapshots, kept beside the settings file so a portable
 /// install keeps both in the same place.
 pub(crate) fn recovery_dir() -> Option<PathBuf> {
@@ -916,6 +896,7 @@ mod tests {
 
     #[test]
     fn workspace_preferences_round_trip() {
+        use editor_ui::remember_recent_color;
         let mut prefs = Preferences::default();
         prefs.set_ui_scale(Some(1.25));
         prefs.set_active_tool(ToolId::DodgeBurn);
@@ -958,7 +939,7 @@ mod tests {
 
     #[test]
     fn shortcut_overrides_round_trip_and_reset() {
-        use crate::shortcuts::ShortcutKey;
+        use editor_ui::ShortcutKey;
 
         let mut prefs = Preferences::default();
         let save = ShortcutAction::Save;
@@ -983,6 +964,7 @@ mod tests {
 
     #[test]
     fn recent_creative_colors_are_unique_and_capped() {
+        use editor_ui::{MAX_RECENT_COLORS, remember_recent_color};
         let mut prefs = Preferences::default();
         let first = ColorRgba8::from_rgba(1, 2, 3, 255);
         let second = ColorRgba8::from_rgba(4, 5, 6, 255);

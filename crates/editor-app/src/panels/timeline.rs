@@ -10,7 +10,7 @@ use egui::{
     TextureHandle, TextureOptions, pos2, vec2,
 };
 
-use crate::theme::{THEME_ACCENT, THEME_BAR_BG, THEME_BORDER, THEME_PANEL_BG, THEME_WELL_BG};
+use editor_ui::theme::{THEME_ACCENT, THEME_BAR_BG, THEME_BORDER, THEME_PANEL_BG, THEME_WELL_BG};
 
 pub struct TimelineState {
     pub open: bool,
