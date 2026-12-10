@@ -7,11 +7,12 @@ use egui::{
     vec2,
 };
 
-use crate::recent_files::display_name;
-use crate::theme::{
+use editor_ui::theme::{
     THEME_ACCENT, THEME_BORDER, THEME_CANVAS_BG, THEME_TAB_INACTIVE, THEME_TEXT, THEME_TEXT_MUTED,
     THEME_WARNING, THEME_WIDGET_HOVER,
 };
+
+use crate::recent_files::display_name;
 
 /// Common canvas sizes offered as one-click cards: (title, caption, width, height).
 const PRESETS: [(&str, &str, u32, u32); 4] = [

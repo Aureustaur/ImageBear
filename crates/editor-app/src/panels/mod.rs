@@ -1,12 +1,8 @@
-//! Desktop UI panels: menu bar, tool options bar, left tool strip, color/swatches, right dock, and dialogs.
+//! Desktop UI panels owned by the standalone ImageBear shell.
 
-pub mod color_panel;
-pub mod dialogs;
+pub mod export_dialog;
 pub mod menu_bar;
-pub mod options_bar;
 pub mod preferences;
-pub mod right_dock;
 pub mod save_for_web;
 pub mod timeline;
-pub mod tool_strip;
 pub mod welcome;
