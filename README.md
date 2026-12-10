@@ -191,6 +191,13 @@ sudo make install
 
 `make install` places the binary in `/usr/local/bin`, installs the desktop entry, registers the RPSD MIME type, and adds the application icons. Override the install location with `PREFIX` or `DESTDIR` when packaging.
 
+#### AppImage Install Without Root
+```bash
+./packaging/install-appimage.sh
+```
+
+The script downloads the latest AppImage release, checks it against the published SHA-256, and installs it under `~/Applications/ImageBear` with a desktop entry and icon in your home directory. Run it again to update, or pass a tag such as `v2.0.9` to install a specific release.
+
 #### Wayland File Drag-and-Drop
 <!-- legacy names:start -->
 On Wayland, file drag and drop is not delivered by the upstream `winit` backend. Set
