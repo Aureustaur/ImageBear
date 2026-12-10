@@ -9,8 +9,8 @@ name = "imagebear"
 path = "src/main.rs"
 
 [dependencies]
-editor-core = { package = "imagebear-editor-core", path = "../editor-core", version = "=2.0.9" }
-editor-ui = { package = "imagebear-editor-ui", path = "../editor-ui", version = "=2.0.9" }
+editor-core = { package = "imagebear-editor-core", path = "../editor-core", version = "=2.1.0" }
+editor-ui = { package = "imagebear-editor-ui", path = "../editor-ui", version = "=2.1.0" }
 eframe.workspace = true
 egui.workspace = true
 winit.workspace = true

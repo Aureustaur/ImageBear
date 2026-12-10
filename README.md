@@ -6,7 +6,7 @@
 
   **Completely local raster and vector image editing in Rust. No account, no AI, no nonsense.**
 
-  [![Version: v2.0.9](https://img.shields.io/badge/Version-v2.0.9-success.svg)](https://github.com/Aureustaur/ImageBear/releases)
+  [![Version: v2.1.0](https://img.shields.io/badge/Version-v2.1.0-success.svg)](https://github.com/Aureustaur/ImageBear/releases)
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
   [![Platform: Linux | Windows | macOS](https://img.shields.io/badge/Platform-Linux_%7C_Windows_%7C_macOS-orange.svg)](#install)
   [![Stack: Rust | egui](https://img.shields.io/badge/Stack-Rust_%7C_egui-red.svg)](#architecture)
@@ -196,7 +196,7 @@ sudo make install
 ./packaging/install-appimage.sh
 ```
 
-The script downloads the latest AppImage release, checks it against the published SHA-256, and installs it under `~/Applications/ImageBear` with a desktop entry and icon in your home directory. Run it again to update, or pass a tag such as `v2.0.9` to install a specific release.
+The script downloads the latest AppImage release, checks it against the published SHA-256, and installs it under `~/Applications/ImageBear` with a desktop entry and icon in your home directory. Run it again to update, or pass a tag such as `v2.1.0` to install a specific release.
 
 #### Wayland File Drag-and-Drop
 <!-- legacy names:start -->
