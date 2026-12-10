@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `packaging/install-appimage.sh` installs the latest release AppImage, desktop entry, and icon
+  into the home directory, so a fresh machine needs no root access and no manual copying.
+
 ### Changed
 
 - Fills now say why they painted nothing. Every fill mode, Edit > Fill, the Fill dialog and mask
