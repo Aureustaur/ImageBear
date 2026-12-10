@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-10
+
 ### Added
 
+- The Export As dialog keeps a file size estimate up to date and writes the file on a worker
+  thread, so the window stays responsive while a large export runs.
+- A box fill tool (Fill > Box) paints a draggable rectangle.
 - `packaging/install-appimage.sh` installs the latest release AppImage, desktop entry, and icon
   into the home directory, so a fresh machine needs no root access and no manual copying.
 
@@ -18,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fills share one refusal path, so a zero opacity, a locked-alpha pixel, a click without a drag or
   a box outside the selection is reported in the status bar instead of doing nothing. A fill that
   changes no pixel no longer adds an undo step.
+- The desktop shell takes its viewport, theme, icons, canvas cache, shortcuts, docks, options bar
+  and dialogs from the shared `imagebear-editor-ui` crate, the same UI crate CutBear uses.
 
 ## [2.0.9] - 2026-12-06
 

@@ -11,7 +11,7 @@ name = "editor_ui"
 path = "src/lib.rs"
 
 [dependencies]
-editor-core = { package = "imagebear-editor-core", path = "../editor-core", version = "=2.0.9" }
+editor-core = { package = "imagebear-editor-core", path = "../editor-core", version = "=2.1.0" }
 egui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
