@@ -36,6 +36,6 @@ modules:
       - LICENSE
     sources:
       - type: archive
-        url: https://github.com/Aureustaur/ImageBear/archive/refs/tags/v2.1.0.tar.gz
-        sha256: 9613639bc4698c8fe366446ac2516a21dbf6f6737ca55d55fa05a9527c115b43
+        url: https://github.com/Aureustaur/ImageBear/archive/refs/tags/v2.1.1.tar.gz
+        sha256: 084e7c4262c5d2401fbfede270df4fe7222d87bd8978c6c5387902d390f6184f
       - cargo-sources.json
