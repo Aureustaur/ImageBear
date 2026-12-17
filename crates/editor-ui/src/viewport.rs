@@ -999,6 +999,24 @@ impl ViewportState {
         self.crop_target_applied = None;
     }
 
+    /// Reshapes the active crop box to the selected aspect ratio around its old center.
+    pub fn fit_crop_rect_to_aspect(&mut self, doc_w: u32, doc_h: u32, aspect: Option<f32>) {
+        let (Some(rect), Some(ratio)) = (self.crop_rect, aspect) else {
+            return;
+        };
+        self.crop_rect = Some(fit_crop_rect_to_aspect(rect, ratio, doc_w, doc_h));
+        self.crop_target_applied = None;
+    }
+
+    /// Resets the active crop box to the largest shape for `aspect` inside the document.
+    pub fn reset_crop_rect_for_aspect(&mut self, doc_w: u32, doc_h: u32, aspect: Option<f32>) {
+        if self.crop_rect.is_none() {
+            return;
+        }
+        self.crop_rect = Some(largest_crop_rect_for_aspect(doc_w, doc_h, aspect));
+        self.crop_target_applied = None;
+    }
+
     pub fn has_pen_points(&self) -> bool {
         !self.pen_points.is_empty()
     }
@@ -1945,14 +1963,9 @@ impl ViewportState {
                             return;
                         }
                     }
+                    // Remember the press point but wait for a real drag before resizing or
+                    // creating the box, so a bare click cannot leave a 1x1 crop behind.
                     self.crop_drag = Some(CropDragMode::Creating(dp));
-                    let snapped = self.snap_doc_point(dp);
-                    self.crop_rect = Some(PixelRect::new(
-                        snapped.x.floor() as i32,
-                        snapped.y.floor() as i32,
-                        1,
-                        1,
-                    ));
                 } else if primary_down
                     && let Some(mode) = self.crop_drag
                     && let Some(pos) = pointer_pos
@@ -4273,6 +4286,69 @@ fn rgba_luma(c: ColorRgba8) -> u8 {
         .clamp(0.0, 255.0) as u8
 }
 
+/// Smallest box treated as an intentional crop when an aspect change reshapes it. A click or
+/// a tiny dragged box grows to the largest valid shape instead of staying unusable.
+const MIN_RESHAPED_CROP_SIDE: u32 = 16;
+
+fn place_crop_rect(w: u32, h: u32, cx: f32, cy: f32, doc_w: u32, doc_h: u32) -> PixelRect {
+    let w = w.clamp(1, doc_w.max(1));
+    let h = h.clamp(1, doc_h.max(1));
+    let x = ((cx - w as f32 * 0.5).round() as i32).clamp(0, (doc_w - w) as i32);
+    let y = ((cy - h as f32 * 0.5).round() as i32).clamp(0, (doc_h - h) as i32);
+    PixelRect::new(x, y, w, h)
+}
+
+/// Largest crop box with the requested width/height ratio that fits in the document. `None`
+/// (Free aspect) returns the whole document.
+fn largest_crop_rect_for_aspect(doc_w: u32, doc_h: u32, aspect: Option<f32>) -> PixelRect {
+    let doc_w = doc_w.max(1);
+    let doc_h = doc_h.max(1);
+    let Some(ratio) = aspect.filter(|r| r.is_finite() && *r > 0.0) else {
+        return PixelRect::new(0, 0, doc_w, doc_h);
+    };
+    let mut w = doc_w;
+    let mut h = (w as f32 / ratio).round().max(1.0) as u32;
+    if h > doc_h {
+        h = doc_h;
+        w = (h as f32 * ratio).round().max(1.0) as u32;
+    }
+    let w = w.clamp(1, doc_w);
+    let h = h.clamp(1, doc_h);
+    PixelRect::new(((doc_w - w) / 2) as i32, ((doc_h - h) / 2) as i32, w, h)
+}
+
+fn fit_crop_rect_to_aspect(rect: PixelRect, ratio: f32, doc_w: u32, doc_h: u32) -> PixelRect {
+    let doc_w = doc_w.max(1);
+    let doc_h = doc_h.max(1);
+    let ratio = if ratio.is_finite() && ratio > 0.0 {
+        ratio
+    } else {
+        rect.w.max(1) as f32 / rect.h.max(1) as f32
+    };
+    let cx = rect.x as f32 + rect.w as f32 * 0.5;
+    let cy = rect.y as f32 + rect.h as f32 * 0.5;
+    if rect.w.max(rect.h) < MIN_RESHAPED_CROP_SIDE {
+        let largest = largest_crop_rect_for_aspect(doc_w, doc_h, Some(ratio));
+        return place_crop_rect(largest.w, largest.h, cx, cy, doc_w, doc_h);
+    }
+    let mut w = rect.w.max(1);
+    let mut h = rect.h.max(1);
+    if w as f32 / h as f32 > ratio {
+        w = (h as f32 * ratio).round().max(1.0) as u32;
+    } else {
+        h = (w as f32 / ratio).round().max(1.0) as u32;
+    }
+    if w > doc_w {
+        w = doc_w;
+        h = (w as f32 / ratio).round().max(1.0) as u32;
+    }
+    if h > doc_h {
+        h = doc_h;
+        w = (h as f32 * ratio).round().max(1.0) as u32;
+    }
+    place_crop_rect(w, h, cx, cy, doc_w, doc_h)
+}
+
 fn crop_corners_screen(viewport: &ViewportState, canvas_rect: Rect, rect: PixelRect) -> [Pos2; 4] {
     [
         viewport.doc_to_screen(canvas_rect, pos2(rect.x as f32, rect.y as f32)),
@@ -4457,6 +4533,23 @@ mod crop_size_tests {
         // A size larger than the canvas shrinks to the canvas.
         let r = sized_crop_rect(pos2(10.0, 10.0), pos2(20.0, 20.0), 5000, 5000, 800, 600);
         assert_eq!((r.x, r.y, r.w, r.h), (0, 0, 800, 600));
+    }
+
+    #[test]
+    fn aspect_changes_grow_tiny_boxes_and_fit_the_ratio() {
+        let tiny = fit_crop_rect_to_aspect(PixelRect::new(100, 100, 1, 1), 1.0, 800, 600);
+        assert_eq!((tiny.w, tiny.h), (600, 600));
+        assert!(tiny.x >= 0 && tiny.y >= 0 && tiny.right() <= 800 && tiny.bottom() <= 600);
+
+        let boxy = fit_crop_rect_to_aspect(PixelRect::new(50, 50, 120, 90), 1.0, 800, 600);
+        assert_eq!((boxy.w, boxy.h), (90, 90));
+
+        let wide = largest_crop_rect_for_aspect(800, 600, Some(16.0 / 9.0));
+        assert_eq!((wide.w, wide.h), (800, 450));
+        assert_eq!(
+            largest_crop_rect_for_aspect(800, 600, None),
+            PixelRect::new(0, 0, 800, 600)
+        );
     }
 
     #[test]
@@ -4689,6 +4782,57 @@ mod same_frame_click_tests {
             false,
             1.0,
             &mut status,
+        );
+    }
+
+    #[test]
+    fn a_crop_press_outside_the_box_leaves_the_box_unchanged() {
+        let mut doc = CanvasDoc::new_blank("Crop", 200, 150, None);
+        let mut vp = viewport(&doc);
+        let old = PixelRect::new(10, 10, 80, 60);
+        vp.crop_rect = Some(old);
+        run_tool(
+            &mut vp,
+            &mut doc,
+            ToolId::Crop,
+            pos2(280.0, 205.0),
+            true,
+            false,
+            false,
+        );
+        run_tool(
+            &mut vp,
+            &mut doc,
+            ToolId::Crop,
+            pos2(280.0, 205.0),
+            false,
+            false,
+            true,
+        );
+        assert_eq!(vp.crop_rect, Some(old));
+
+        let mut empty = viewport(&doc);
+        run_tool(
+            &mut empty,
+            &mut doc,
+            ToolId::Crop,
+            pos2(280.0, 205.0),
+            true,
+            false,
+            false,
+        );
+        run_tool(
+            &mut empty,
+            &mut doc,
+            ToolId::Crop,
+            pos2(280.0, 205.0),
+            false,
+            false,
+            true,
+        );
+        assert_eq!(
+            empty.crop_rect, None,
+            "a bare click must not create a 1x1 crop"
         );
     }
 
