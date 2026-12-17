@@ -175,6 +175,17 @@ pub fn delete_shortcut_target(doc: &mut CanvasDoc) -> DeleteShortcutOutcome {
     }
 }
 
+/// True when the pointer press that started this frame landed on the canvas, not on a panel.
+fn canvas_pointer_pressed(ctx: &egui::Context, view: &DocumentViewState) -> bool {
+    let canvas = view.viewport.canvas_rect();
+    ctx.input(|i| {
+        i.pointer.any_pressed()
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|pos| canvas.contains(pos))
+    })
+}
+
 /// Shared editor state (tools, docks, modals, clipboard, shortcuts) that edits any `&mut CanvasDoc`.
 pub struct EditorWorkspace {
     pub active_tool: ToolId,
@@ -188,6 +199,9 @@ pub struct EditorWorkspace {
     pub last_filter: Option<FilterOp>,
     pub shortcuts: ShortcutSettings,
     pub status_message: Option<String>,
+    /// True after a UI field or button takes focus. Tab stays focus navigation until the user
+    /// clicks back on the canvas, so Enter-then-Tab cannot hide the panels.
+    suppress_tab_panels: bool,
     /// Optional OS clipboard PNG writer hook supplied by the host shell.
     pub system_clipboard_write: Option<fn(&ImageClipboard) -> bool>,
     /// Optional OS clipboard PNG reader hook supplied by the host shell.
@@ -249,6 +263,7 @@ impl EditorWorkspace {
             last_filter: None,
             shortcuts: ShortcutSettings::default(),
             status_message: None,
+            suppress_tab_panels: false,
             system_clipboard_write: None,
             system_clipboard_read: None,
             blending_dialog: None,
@@ -343,12 +358,49 @@ impl EditorWorkspace {
     }
 
     /// Commits any active Free Transform, Crop, or paint stroke session on `doc`.
-    pub fn commit_edit_session(&self, doc: &mut CanvasDoc, view: &mut DocumentViewState) -> bool {
+    pub fn commit_edit_session(
+        &mut self,
+        doc: &mut CanvasDoc,
+        view: &mut DocumentViewState,
+    ) -> bool {
         let filter = self.tool_opts.transform_filter;
         let delete_cropped = self.tool_opts.crop.delete_cropped_pixels;
         let crop_angle = self.tool_opts.crop.angle;
-        view.viewport
-            .commit_edit_session(doc, filter, delete_cropped, crop_angle)
+        let had_crop = view.viewport.crop_rect.is_some();
+        let committed = view
+            .viewport
+            .commit_edit_session(doc, filter, delete_cropped, crop_angle);
+        if had_crop {
+            self.clear_crop_target_size();
+        }
+        committed
+    }
+
+    /// A typed pixel size belongs to one crop session, never the next one.
+    fn clear_crop_target_size(&mut self) {
+        self.tool_opts.crop.target_size = None;
+    }
+
+    fn commit_active_crop(&mut self, doc: &mut CanvasDoc, view: &mut DocumentViewState) -> bool {
+        let delete_cropped = self.tool_opts.crop.delete_cropped_pixels;
+        let crop_angle = self.tool_opts.crop.angle;
+        let committed = view.viewport.commit_crop(doc, delete_cropped, crop_angle);
+        self.clear_crop_target_size();
+        committed
+    }
+
+    fn cancel_active_crop(&mut self, view: &mut DocumentViewState) {
+        view.viewport.cancel_crop();
+        self.clear_crop_target_size();
+    }
+
+    /// Ends any edit session in `view` without applying it; used before a tab is closed.
+    pub fn discard_edit_session(&mut self, doc: &mut CanvasDoc, view: &mut DocumentViewState) {
+        let had_crop = view.viewport.crop_rect.is_some();
+        view.viewport.discard_edit_session(doc);
+        if had_crop {
+            self.clear_crop_target_size();
+        }
     }
 
     pub fn show_tool_strip(&mut self, ui: &mut egui::Ui, doc: &mut CanvasDoc) {
@@ -634,6 +686,13 @@ impl EditorWorkspace {
         allow_tab_panel_keys: bool,
     ) -> EditorShortcutOutcome {
         let mut outcome = EditorShortcutOutcome::default();
+        let widget_focused =
+            ctx.text_edit_focused() || ctx.memory(|memory| memory.focused().is_some());
+        if canvas_pointer_pressed(ctx, view) {
+            self.suppress_tab_panels = false;
+        } else if widget_focused {
+            self.suppress_tab_panels = true;
+        }
         if !allow_shortcuts || ctx.text_edit_focused() || self.modal_open() {
             return outcome;
         }
@@ -814,6 +873,7 @@ impl EditorWorkspace {
                 view.viewport.step_zoom(0.8);
             } else if allow_tab_panel_keys
                 && !view.viewport.text_edit_active()
+                && !self.suppress_tab_panels
                 && (i.modifiers == Modifiers::NONE || i.modifiers == Modifiers::SHIFT)
                 && i.key_pressed(Key::Tab)
             {
@@ -967,14 +1027,12 @@ impl EditorWorkspace {
 
         if commit_active {
             let filter = self.tool_opts.transform_filter;
-            let del_crop = self.tool_opts.crop.delete_cropped_pixels;
-            let crop_angle = self.tool_opts.crop.angle;
             let sel_op = self.tool_opts.selection_op;
             let pen_opts = self.tool_opts.pen;
             if view.viewport.free_transform.is_some() {
                 view.viewport.commit_free_transform(doc, filter);
             } else if view.viewport.crop_rect.is_some() {
-                view.viewport.commit_crop(doc, del_crop, crop_angle);
+                self.commit_active_crop(doc, view);
             } else {
                 view.viewport.commit_active_lasso(doc, sel_op);
                 if view.viewport.has_pen_points() {
@@ -984,7 +1042,7 @@ impl EditorWorkspace {
         }
         if cancel_active {
             view.viewport.cancel_free_transform(doc);
-            view.viewport.cancel_crop();
+            self.cancel_active_crop(view);
             view.viewport.cancel_active_lasso();
             view.viewport.cancel_pen_path();
         }
@@ -1362,11 +1420,9 @@ impl EditorWorkspace {
                 self.run_quick_transform(doc, view, TransformQuickOp::Rotate90CCW);
             }
             OptionsBarAction::CommitCrop => {
-                let del = self.tool_opts.crop.delete_cropped_pixels;
-                let angle = self.tool_opts.crop.angle;
-                view.viewport.commit_crop(doc, del, angle);
+                let _ = self.commit_active_crop(doc, view);
             }
-            OptionsBarAction::CancelCrop => view.viewport.cancel_crop(),
+            OptionsBarAction::CancelCrop => self.cancel_active_crop(view),
             OptionsBarAction::OpenBlendingOptions => {
                 let aid = doc.active_layer_id;
                 self.blending_dialog = BlendingOptionsDialog::open(doc, aid);
@@ -1997,5 +2053,36 @@ impl EditorWorkspace {
                 self.load_selection_open = false;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod crop_session_tests {
+    use super::*;
+    use editor_core::PixelRect;
+
+    #[test]
+    fn discarding_a_crop_clears_the_typed_size() {
+        let mut ws = EditorWorkspace::new();
+        ws.tool_opts.crop.target_size = Some((1, 1));
+        let mut doc = CanvasDoc::new_blank("Crop", 200, 150, None);
+        let mut view = DocumentViewState::new();
+        view.viewport.crop_rect = Some(PixelRect::new(20, 10, 120, 90));
+        ws.discard_edit_session(&mut doc, &mut view);
+        assert_eq!(ws.tool_opts.crop.target_size, None);
+        assert_eq!((doc.width, doc.height), (200, 150));
+        assert_eq!(view.viewport.crop_rect, None);
+    }
+
+    #[test]
+    fn committing_a_crop_clears_the_typed_size() {
+        let mut ws = EditorWorkspace::new();
+        ws.tool_opts.crop.target_size = Some((1, 1));
+        let mut doc = CanvasDoc::new_blank("Crop", 200, 150, None);
+        let mut view = DocumentViewState::new();
+        view.viewport.crop_rect = Some(PixelRect::new(20, 10, 120, 90));
+        assert!(ws.commit_active_crop(&mut doc, &mut view));
+        assert_eq!(ws.tool_opts.crop.target_size, None);
+        assert_eq!((doc.width, doc.height), (120, 90));
     }
 }

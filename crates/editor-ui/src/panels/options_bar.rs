@@ -526,15 +526,19 @@ pub fn show_options_bar_with_tail(
             }
             ToolId::Crop => {
                 ui.label("Aspect:");
-                ui.add_enabled_ui(opts.crop.target_size.is_none(), |ui| {
-                    egui::ComboBox::from_id_salt("crop_aspect_combo")
-                        .selected_text(opts.crop.aspect.label())
-                        .show_ui(ui, |ui| {
-                            for asp in CropAspect::ALL {
-                                ui.selectable_value(&mut opts.crop.aspect, asp, asp.label());
-                            }
-                        });
-                });
+                let mut aspect = opts.crop.aspect;
+                egui::ComboBox::from_id_salt("crop_aspect_combo")
+                    .selected_text(aspect.label())
+                    .show_ui(ui, |ui| {
+                        for asp in CropAspect::ALL {
+                            ui.selectable_value(&mut aspect, asp, asp.label());
+                        }
+                    });
+                if aspect != opts.crop.aspect {
+                    opts.crop.aspect = aspect;
+                    opts.crop.target_size = None;
+                    viewport.fit_crop_rect_to_aspect(doc.width, doc.height, aspect.ratio());
+                }
 
                 // Straighten: rotate the image around the crop center before extracting.
                 ui.separator();
@@ -572,7 +576,9 @@ pub fn show_options_bar_with_tail(
                             .prefix("W ")
                             .suffix(" px"),
                     )
-                    .on_hover_text("Crop width in pixels (0 = free)");
+                    .on_hover_text(
+                        "Crop width in pixels (0 = free). For a fixed shape such as 1:1, use Aspect above.",
+                    );
                 ui.label("\u{00d7}");
                 let height_response = ui
                     .add(
@@ -583,27 +589,52 @@ pub fn show_options_bar_with_tail(
                             .prefix("H ")
                             .suffix(" px"),
                     )
-                    .on_hover_text("Crop height in pixels (0 = free)");
+                    .on_hover_text(
+                        "Crop height in pixels (0 = free). For a fixed shape such as 1:1, use Aspect above.",
+                    );
                 let sized = width_response.changed() || height_response.changed();
                 if opts.crop.lock_ratio {
-                    if width_response.changed() && !height_response.changed() && size_w > 0 {
-                        size_h = ((size_w as f32 / ratio).round() as u32).clamp(1, 100_000);
-                    } else if height_response.changed() && !width_response.changed() && size_h > 0 {
-                        size_w = ((size_h as f32 * ratio).round() as u32).clamp(1, 100_000);
-                    }
+                    let (locked_w, locked_h) = locked_crop_size(
+                        size_w,
+                        size_h,
+                        width_response.changed(),
+                        height_response.changed(),
+                        opts.crop.lock_ratio,
+                        ratio,
+                    );
+                    size_w = locked_w;
+                    size_h = locked_h;
                 }
                 ui.checkbox(&mut opts.crop.lock_ratio, "Lock ratio").on_hover_text(
-                    "Keep the crop width and height proportional when either one changes",
+                    "Keep the pixel width and height proportional when either one changes; use Aspect for a fixed shape such as 1:1",
                 );
                 if sized {
-                    opts.crop.target_size = if size_w > 0 && size_h > 0 {
+                    let next = if size_w > 0 && size_h > 0 {
                         Some((size_w, size_h))
                     } else {
                         None
                     };
+                    if next.is_none() && opts.crop.target_size.is_some() {
+                        viewport.reset_crop_rect_for_aspect(
+                            doc.width,
+                            doc.height,
+                            opts.crop.aspect.ratio(),
+                        );
+                    }
+                    opts.crop.target_size = next;
                 }
-                if opts.crop.target_size.is_some() && ui.small_button("Clear").clicked() {
+                if opts.crop.target_size.is_some()
+                    && ui
+                        .small_button("Clear")
+                        .on_hover_text("Remove the pixel size limit and reset the crop box")
+                        .clicked()
+                {
                     opts.crop.target_size = None;
+                    viewport.reset_crop_rect_for_aspect(
+                        doc.width,
+                        doc.height,
+                        opts.crop.aspect.ratio(),
+                    );
                 }
                 ui.checkbox(&mut opts.crop.delete_cropped_pixels, "Delete Cropped Pixels");
                 ui.separator();
@@ -1386,6 +1417,29 @@ pub fn show_options_bar_with_tail(
     action
 }
 
+/// Applies the crop ratio lock to a W/H edit. Returns the possibly updated width and height.
+fn locked_crop_size(
+    size_w: u32,
+    size_h: u32,
+    width_changed: bool,
+    height_changed: bool,
+    lock_ratio: bool,
+    ratio: f32,
+) -> (u32, u32) {
+    if !lock_ratio || !ratio.is_finite() || ratio <= 0.0 {
+        return (size_w, size_h);
+    }
+    if width_changed && !height_changed && size_w > 0 {
+        let h = ((size_w as f32 / ratio).round() as u32).clamp(1, 100_000);
+        return (size_w, h);
+    }
+    if height_changed && !width_changed && size_h > 0 {
+        let w = ((size_h as f32 * ratio).round() as u32).clamp(1, 100_000);
+        return (w, size_h);
+    }
+    (size_w, size_h)
+}
+
 fn show_type_size_field(
     ui: &mut egui::Ui,
     font_size_px: &mut f32,
@@ -1443,5 +1497,25 @@ fn show_type_size_field(
             )
             .on_hover_text("Type size in pixels")
             .changed(),
+    }
+}
+
+#[cfg(test)]
+mod crop_option_tests {
+    use super::locked_crop_size;
+
+    #[test]
+    fn ratio_lock_updates_the_other_dimension() {
+        assert_eq!(
+            locked_crop_size(100, 0, true, false, true, 4.0 / 3.0),
+            (100, 75)
+        );
+        assert_eq!(
+            locked_crop_size(0, 90, false, true, true, 16.0 / 9.0),
+            (160, 90)
+        );
+        assert_eq!(locked_crop_size(1, 0, true, false, true, 1.0), (1, 1));
+        assert_eq!(locked_crop_size(100, 0, true, false, false, 1.0), (100, 0));
+        assert_eq!(locked_crop_size(0, 0, true, false, true, 1.0), (0, 0));
     }
 }

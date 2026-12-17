@@ -602,7 +602,8 @@ impl ImageBearApp {
         // Closing takes the document away mid-edit: throw the session away instead of leaving a
         // half-applied preview in a tab that no longer exists.
         if let Some(tab) = self.tabs.get_mut(idx) {
-            tab.view.viewport.discard_edit_session(&mut tab.doc);
+            self.editor
+                .discard_edit_session(&mut tab.doc, &mut tab.view);
         }
         self.tabs.remove(idx);
         if self.active_tab >= self.tabs.len() {

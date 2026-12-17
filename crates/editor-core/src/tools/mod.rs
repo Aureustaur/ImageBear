@@ -153,6 +153,8 @@ pub struct CropSettings {
     pub aspect: CropAspect,
     pub delete_cropped_pixels: bool,
     /// Exact crop size in pixels (crop W/H fields). When set, it wins over `aspect`.
+    /// Session-only: typing a size must never leak into the next launch.
+    #[serde(skip)]
     pub target_size: Option<(u32, u32)>,
     /// Straighten angle in degrees. Positive values rotate the image clockwise around the crop
     /// center before the crop rectangle is extracted.
@@ -356,5 +358,27 @@ impl ToolId {
             Self::Hand => "Hand Tool (H / Space)",
             Self::Zoom => "Zoom Tool (Z)",
         }
+    }
+}
+
+#[cfg(test)]
+mod crop_settings_tests {
+    use super::CropSettings;
+
+    #[test]
+    fn typed_crop_target_size_is_not_persisted() {
+        let crop = CropSettings {
+            target_size: Some((1, 1)),
+            ..CropSettings::default()
+        };
+        let json = serde_json::to_string(&crop).expect("serialize crop settings");
+        assert!(!json.contains("target_size"));
+
+        let loaded: CropSettings = serde_json::from_str(
+            r#"{"aspect":"Free","delete_cropped_pixels":true,"target_size":[1,1],"angle":0.0,"lock_ratio":true}"#,
+        )
+        .expect("deserialize old crop settings");
+        assert_eq!(loaded.target_size, None);
+        assert!(loaded.lock_ratio);
     }
 }
