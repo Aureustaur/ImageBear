@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-17
+
+### Fixed
+
+- The Crop size fields no longer break the panel layout. Pressing Tab while a field or another
+  UI control has focus now moves focus instead of hiding the side panels, and stays that way
+  until the canvas is clicked again.
+- A bare click on the canvas outside an existing crop box leaves the box unchanged instead of
+  creating a 1x1 crop.
+- The Crop Aspect menu stays available while a pixel size is typed. Choosing an aspect clears
+  the typed size and reshapes the crop box; Clear removes the size limit and resets the box to
+  the largest shape for the selected aspect. Tiny crop boxes grow to a valid shape on an aspect
+  change.
+- A typed crop pixel size lasts only for one crop session and is cleared on commit, cancel,
+  tool switch, or tab close. It no longer persists in the settings file.
+
 ## [2.1.0] - 2026-12-10
 
 ### Added

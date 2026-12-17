@@ -42,6 +42,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.1.1" date="2026-12-17">
+      <description>
+        <p>
+          Fixes the Crop options and panel shortcuts. Tab now stays focus
+          navigation while a crop field has focus, a bare canvas click no
+          longer creates a 1x1 crop, the Aspect menu reshapes an active crop
+          box, and typed crop pixel sizes last only for one session.
+        </p>
+      </description>
+    </release>
     <release version="2.1.0" date="2026-12-10">
       <description>
         <p>
